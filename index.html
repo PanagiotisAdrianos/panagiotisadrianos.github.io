@@ -8,7 +8,7 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
 <link rel="apple-touch-icon" href="./apple-touch-icon.png">
-<meta name="theme-color" content="#8f1c26">
+<meta name="theme-color" content="#2a2380">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Pocketfold">
@@ -19,8 +19,8 @@
 /* Layout: one narrow column, month summary first, then the add form, then the day-by-day list */
 :root{
   /* Θέμα: σκούρο κόκκινο → κοραλλί με «γυάλινες» κάρτες (ίδιο με τις Προπονήσεις) */
-  --bg:#4a0c14;--surface:rgba(255,255,255,.12);--ink:#ffffff;--muted:rgba(255,255,255,.74);--line:rgba(255,255,255,.2);
-  --accent:#ff5a3c;--accent-ink:#ffffff;--soft:rgba(255,255,255,.12);--danger:#ff8a80;--warn:#fde68a;
+  --bg:#120e3a;--surface:rgba(255,255,255,.12);--ink:#ffffff;--muted:rgba(255,255,255,.74);--line:rgba(255,255,255,.2);
+  --accent:#6d5cff;--accent-ink:#ffffff;--soft:rgba(255,255,255,.12);--danger:#ff8a80;--warn:#fde68a;
   --font:Inter,system-ui,-apple-system,'Segoe UI',Roboto,'Noto Sans',sans-serif;
   color-scheme:dark;                       /* σκούρα date pickers */
 }
@@ -141,31 +141,31 @@ html,button,a,label,input,select{touch-action:manipulation}
 /* ===== Νέο στυλ: παρακάμψεις πάνω στα παραπάνω ===== */
 html{background:var(--bg)}
 /* σταθερό gradient πίσω από όλα (το background-attachment:fixed δεν δουλεύει σε iPhone) */
-body::before{content:'';position:fixed;inset:0;z-index:-1;background:radial-gradient(120% 70% at 85% 0%,#e2553f 0%,#a3202a 45%,#4a0c14 100%)}
+body::before{content:'';position:fixed;inset:0;z-index:-1;background:radial-gradient(120% 70% at 85% 0%,#8b7bff 0%,#3b2fb0 45%,#120e3a 100%)}
 .card,.rows,.ptile{backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .card{border-radius:24px}
 .rows{border-radius:20px}
 .ptile{border-radius:20px}
-.ptile:first-child{box-shadow:0 8px 22px rgba(255,90,60,.45)}
+.ptile:first-child{box-shadow:0 8px 22px rgba(109,92,255,.45)}
 /* λογότυπο: πορτοκαλί πλακίδιο με € δίπλα στο όνομα */
 .brand{display:flex;align-items:center;gap:10px;font-size:1.25rem}
-.logo{width:36px;height:36px;border-radius:12px;background:var(--accent);display:grid;place-items:center;font-size:1.1rem;box-shadow:0 6px 18px rgba(255,90,60,.45)}
+.logo{width:36px;height:36px;border-radius:12px;background:var(--accent);display:grid;place-items:center;font-size:1.1rem;box-shadow:0 6px 18px rgba(109,92,255,.45)}
 /* η μηνιαία σύνοψη: ανοιχτή κάρτα με σκούρα γράμματα — αλλάζουμε τοπικά τις μεταβλητές */
-.card.hero{--ink:#3a0a10;--muted:#6b2a30;--line:rgba(58,10,16,.16);--soft:rgba(163,32,42,.13);--accent:#d8343c;--danger:#b3261e;--warn:#a86400;
-  background:rgba(255,240,236,.94);border-color:transparent;color:var(--ink);box-shadow:0 18px 40px rgba(40,0,6,.35);border-radius:26px}
+.card.hero{--ink:#17124a;--muted:#4b4585;--line:rgba(23,18,74,.14);--soft:rgba(91,70,229,.13);--accent:#5b46e5;--danger:#b3261e;--warn:#a86400;
+  background:rgba(240,238,255,.95);border-color:transparent;color:var(--ink);box-shadow:0 18px 40px rgba(8,4,40,.4);border-radius:26px}
 .card.hero .big{font-size:3.2rem;letter-spacing:-.04em}
-.card.hero .bar>span{background:linear-gradient(90deg,#ff7a59,#d8343c)}
+.card.hero .bar>span{background:linear-gradient(90deg,#a99cff,#5b46e5)}
 .card.hero #bud{background:#fff}
 .icon{border-radius:999px;width:44px;height:44px}
 /* κουμπιά και chips σε σχήμα χαπιού */
 .primary,.small,.ghost,.ghostbtn,.langsw{border-radius:999px}
-.primary,.small{box-shadow:0 6px 16px rgba(255,90,60,.35)}
+.primary,.small{box-shadow:0 6px 16px rgba(109,92,255,.35)}
 .chip{background:rgba(255,255,255,.08)}
 .chip[aria-checked="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
 .chip .dot{box-shadow:0 0 0 2px rgba(255,255,255,.35)}
 #note,#date,#bud,.rchip{background:rgba(255,255,255,.08);border-radius:14px}
-.del.sure{color:#fff;background:#d8343c}
-.tag{color:#ffd2c6;background:rgba(255,90,60,.24)}
+.del.sure{color:#fff;background:#5b46e5}
+.tag{color:#dcd6ff;background:rgba(109,92,255,.24)}
 .bline .pos{color:#86efac}
 .card.hero .bline .pos{color:#2f7d4a}
 /* χώρος στο κάτω μέρος για την αιωρούμενη μπάρα, και σωστή θέση όταν κάνει scroll σε ενότητα */
@@ -177,24 +177,24 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;background:radial-grad
 .cats li{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:12px 14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .cats .cn{display:flex;align-items:center;gap:7px;font-size:.8rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cats li b{font-size:1.35rem;font-weight:800}
-.cats li em{text-align:left;color:#ffd2c6;font-weight:700}
+.cats li em{text-align:left;color:#dcd6ff;font-weight:700}
 /* ραβδόγραμμα εβδομάδας σε ανοιχτή κάρτα: ριγέ μπάρες, η σημερινή πορτοκαλί */
-.weekcard{background:rgba(255,240,236,.94);border-color:transparent;color:#3a0a10}
-.weekcard h2{color:#6b2a30;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em}
+.weekcard{background:rgba(240,238,255,.95);border-color:transparent;color:#17124a}
+.weekcard h2{color:#4b4585;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em}
 .wbars{display:flex;align-items:flex-end;gap:8px;height:130px}
 .wbars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%;min-width:0}
-.wbars i{display:block;width:100%;max-width:40px;border-radius:999px;background:repeating-linear-gradient(135deg,rgba(163,32,42,.22) 0 4px,rgba(163,32,42,.09) 4px 8px)}
-.wbars .now i{background:linear-gradient(180deg,#ff8a66,#e0362e);box-shadow:0 6px 16px rgba(224,54,46,.4)}
+.wbars i{display:block;width:100%;max-width:40px;border-radius:999px;background:repeating-linear-gradient(135deg,rgba(91,70,229,.22) 0 4px,rgba(91,70,229,.09) 4px 8px)}
+.wbars .now i{background:linear-gradient(180deg,#a99cff,#5b46e5);box-shadow:0 6px 16px rgba(91,70,229,.4)}
 .wbars em{font-style:normal;font-size:.62rem;font-weight:700;white-space:nowrap}
-.wbars small{font-size:.7rem;color:#6b2a30}
-.wbars .now small{font-weight:800;color:#3a0a10}
+.wbars small{font-size:.7rem;color:#4b4585}
+.wbars .now small{font-weight:800;color:#17124a}
 /* αιωρούμενη κάτω μπάρα σε σχήμα χαπιού, με «+» στη μέση */
 .bnav{position:fixed;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:10;max-width:528px;margin:0 auto;height:68px;
   display:flex;align-items:center;justify-content:space-around;padding:0 6px;border-radius:999px;
-  background:rgba(30,4,8,.75);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+  background:rgba(10,6,34,.78);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
 .bnav button{flex:1;min-width:0;border:0;background:none;color:rgba(255,255,255,.75);font:inherit;font-size:.66rem;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;cursor:pointer}
 .bnav button svg{width:21px;height:21px}
-.bnav .add{flex:none;width:56px;height:56px;border-radius:999px;background:var(--accent);color:#fff;justify-content:center;box-shadow:0 8px 22px rgba(255,90,60,.55);margin:0 4px}
+.bnav .add{flex:none;width:56px;height:56px;border-radius:999px;background:var(--accent);color:#fff;justify-content:center;box-shadow:0 8px 22px rgba(109,92,255,.55);margin:0 4px}
 .bnav .add svg{width:26px;height:26px}
 </style>
 </head>

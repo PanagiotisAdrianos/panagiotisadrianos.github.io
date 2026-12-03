@@ -168,6 +168,34 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;background:radial-grad
 .tag{color:#ffd2c6;background:rgba(255,90,60,.24)}
 .bline .pos{color:#86efac}
 .card.hero .bline .pos{color:#2f7d4a}
+/* χώρος στο κάτω μέρος για την αιωρούμενη μπάρα, και σωστή θέση όταν κάνει scroll σε ενότητα */
+#root{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+#root>section{scroll-margin-top:16px}
+.sect{font-size:.8rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:4px 2px 8px}
+/* κατηγορίες ως γυάλινα κουτάκια σε 2 στήλες */
+.cats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
+.cats li{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:12px 14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.cats .cn{display:flex;align-items:center;gap:7px;font-size:.8rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cats li b{font-size:1.35rem;font-weight:800}
+.cats li em{text-align:left;color:#ffd2c6;font-weight:700}
+/* ραβδόγραμμα εβδομάδας σε ανοιχτή κάρτα: ριγέ μπάρες, η σημερινή πορτοκαλί */
+.weekcard{background:rgba(255,240,236,.94);border-color:transparent;color:#3a0a10}
+.weekcard h2{color:#6b2a30;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em}
+.wbars{display:flex;align-items:flex-end;gap:8px;height:130px}
+.wbars div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;height:100%;min-width:0}
+.wbars i{display:block;width:100%;max-width:40px;border-radius:999px;background:repeating-linear-gradient(135deg,rgba(163,32,42,.22) 0 4px,rgba(163,32,42,.09) 4px 8px)}
+.wbars .now i{background:linear-gradient(180deg,#ff8a66,#e0362e);box-shadow:0 6px 16px rgba(224,54,46,.4)}
+.wbars em{font-style:normal;font-size:.62rem;font-weight:700;white-space:nowrap}
+.wbars small{font-size:.7rem;color:#6b2a30}
+.wbars .now small{font-weight:800;color:#3a0a10}
+/* αιωρούμενη κάτω μπάρα σε σχήμα χαπιού, με «+» στη μέση */
+.bnav{position:fixed;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:10;max-width:528px;margin:0 auto;height:68px;
+  display:flex;align-items:center;justify-content:space-around;padding:0 6px;border-radius:999px;
+  background:rgba(30,4,8,.75);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.bnav button{flex:1;min-width:0;border:0;background:none;color:rgba(255,255,255,.75);font:inherit;font-size:.66rem;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 0;cursor:pointer}
+.bnav button svg{width:21px;height:21px}
+.bnav .add{flex:none;width:56px;height:56px;border-radius:999px;background:var(--accent);color:#fff;justify-content:center;box-shadow:0 8px 22px rgba(255,90,60,.55);margin:0 4px}
+.bnav .add svg{width:26px;height:26px}
 </style>
 </head>
 <body>

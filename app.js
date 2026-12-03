@@ -13,6 +13,7 @@
       cats: {food:'Φαγητό', coffee:'Καφές', super:'Σούπερ μάρκετ', transport:'Μετακίνηση', bills:'Λογαριασμοί', fun:'Διασκέδαση', shop:'Ψώνια', other:'Άλλο'},
       langBtn: 'EN', langBtnLabel: 'Switch to English',
       periodsAria: 'Τα έξοδά σου τώρα', pToday: 'Σήμερα', pWeek: 'Αυτή την εβδομάδα', pMonth: 'Αυτόν τον μήνα',
+      catsTitle: 'Ανά κατηγορία', weekTitle: 'Αυτή η εβδομάδα, ανά ημέρα', navAria: 'Πλοήγηση', navSum: 'Σύνοψη', navList: 'Έξοδα', navAdd: 'Νέο έξοδο', navSubs: 'Πάγια', navBackup: 'Αντίγραφο',
       monthSummary: 'Σύνοψη μήνα', prevMonth: 'Προηγούμενος μήνας', nextMonth: 'Επόμενος μήνας',
       spent: 'Ξόδεψες', loading: 'Φόρτωση…', count: function(n){ return n === 1 ? '1 έξοδο' : n + ' έξοδα'; }, noneMonth: 'Κανένα έξοδο αυτόν τον μήνα',
       budgetLabel: 'Μηνιαίος προϋπολογισμός σε ευρώ', budgetPh: 'π.χ. 400', save: 'Αποθήκευση', cancel: 'Άκυρο',
@@ -53,6 +54,7 @@
       cats: {food:'Food', coffee:'Coffee', super:'Groceries', transport:'Transport', bills:'Bills', fun:'Going out', shop:'Shopping', other:'Other'},
       langBtn: 'ΕΛ', langBtnLabel: 'Αλλαγή σε Ελληνικά',
       periodsAria: 'Your spending right now', pToday: 'Today', pWeek: 'This week', pMonth: 'This month',
+      catsTitle: 'By category', weekTitle: 'This week, by day', navAria: 'Navigation', navSum: 'Summary', navList: 'Expenses', navAdd: 'New expense', navSubs: 'Bills', navBackup: 'Backup',
       monthSummary: 'Month summary', prevMonth: 'Previous month', nextMonth: 'Next month',
       spent: 'You spent', loading: 'Loading…', count: function(n){ return n === 1 ? '1 expense' : n + ' expenses'; }, noneMonth: 'No expenses this month',
       budgetLabel: 'Monthly budget in euros', budgetPh: 'e.g. 400', save: 'Save', cancel: 'Cancel',
@@ -150,6 +152,10 @@
   }
 
   // ---------- main screen ----------
+  // Ένα κουμπί της κάτω μπάρας: εικονίδιο (SVG path) + ετικέτα, πάει στην ενότητα «to»
+  function navBtn(to, label, path){
+    return '<button type="button" data-act="go" data-to="' + to + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + path + '</svg><span>' + label + '</span></button>';
+  }
   function buildShell(){
     $('root').innerHTML =
       '<div class="installbar" id="installbar" hidden></div>' +
@@ -160,14 +166,17 @@
         '<div class="ptile"><span>' + T.pWeek + '</span><b id="p-week"></b></div>' +
         '<div class="ptile"><span>' + T.pMonth + '</span><b id="p-month"></b></div>' +
       '</section>' +
-      '<section class="card hero" aria-label="' + T.monthSummary + '">' +
+      '<section class="card hero" id="sumcard" aria-label="' + T.monthSummary + '">' +
         '<div class="mnav"><button class="icon" id="prev" type="button" aria-label="' + T.prevMonth + '">‹</button><h1 id="mlabel"></h1><button class="icon" id="next" type="button" aria-label="' + T.nextMonth + '">›</button></div>' +
         '<div class="total"><span class="lbl">' + T.spent + '</span><span id="total" class="big"></span><span id="count" class="sub"></span></div>' +
         '<div id="cmp" class="cmp"></div>' +
         '<div id="budget" class="budget"></div>' +
         '<div id="stack" class="stack" aria-hidden="true"></div>' +
-        '<ul id="cats" class="cats"></ul>' +
       '</section>' +
+      // κουτάκια ανά κατηγορία (πριν ήταν λίστα μέσα στη σύνοψη)
+      '<section aria-labelledby="catt"><h2 class="sect" id="catt">' + T.catsTitle + '</h2><ul id="cats" class="cats"></ul></section>' +
+      // ραβδόγραμμα: πόσα ξόδεψες κάθε μέρα αυτής της εβδομάδας
+      '<section class="card weekcard" aria-labelledby="wkt"><h2 id="wkt">' + T.weekTitle + '</h2><div class="wbars" id="wbars"></div></section>' +
       '<section class="card" id="formcard">' +
         '<h2 id="ftitle"></h2>' +
         '<form id="form" novalidate>' +
@@ -184,10 +193,17 @@
         '</form>' +
       '</section>' +
       '<section id="list" aria-label="' + T.listAria + '"></section>' +
-      '<section class="card" aria-labelledby="subt"><h2 id="subt">' + T.subsTitle + '</h2><div id="subs"></div></section>' +
-      '<section class="card" aria-labelledby="bkt"><h2 id="bkt">' + T.backupTitle + '</h2><p class="hint" id="bkinfo"></p>' +
+      '<section class="card" id="subscard" aria-labelledby="subt"><h2 id="subt">' + T.subsTitle + '</h2><div id="subs"></div></section>' +
+      '<section class="card" id="bkcard" aria-labelledby="bkt"><h2 id="bkt">' + T.backupTitle + '</h2><p class="hint" id="bkinfo"></p>' +
         '<div class="bkbtns"><button type="button" class="small" data-act="export">' + T.backupSave + '</button>' +
-        '<input type="file" id="importFile" accept="application/json,.json" class="sr"><label class="ghost" for="importFile">' + T.restore + '</label></div></section>';
+        '<input type="file" id="importFile" accept="application/json,.json" class="sr"><label class="ghost" for="importFile">' + T.restore + '</label></div></section>' +
+      '<nav class="bnav" aria-label="' + T.navAria + '">' +
+        navBtn('sumcard', T.navSum, '<path d="M3 10.5 12 3l9 7.5V21H3z"/>') +
+        navBtn('list', T.navList, '<path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>') +
+        '<button type="button" class="add" data-act="go" data-to="formcard" aria-label="' + T.navAdd + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>' +
+        navBtn('subscard', T.navSubs, '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>') +
+        navBtn('bkcard', T.navBackup, '<path d="M12 3v12M7 10l5 5 5-5"/><path d="M5 21h14"/>') +
+      '</nav>';
     $('date').value = today();
     editingId = null; editingBudget = false; pendingDel = null;
     updateInstallBar();
@@ -265,7 +281,18 @@
     var rows = CAT_KEYS.filter(function(k){ return by[k]; }).sort(function(a, z){ return by[z] - by[a]; });
     $('stack').innerHTML = rows.map(function(k){ return '<span style="flex:' + by[k] + ';background:' + CAT_COLORS[k] + '"></span>'; }).join('');
     $('cats').innerHTML = rows.map(function(k){
-      return '<li><i style="background:' + CAT_COLORS[k] + '"></i><span>' + T.cats[k] + '</span><b>' + money(by[k]) + '</b><em>' + Math.round(by[k] * 100 / total) + '%</em></li>';
+      return '<li><span class="cn"><i style="background:' + CAT_COLORS[k] + '"></i>' + T.cats[k] + '</span><b>' + money(by[k]) + '</b><em>' + Math.round(by[k] * 100 / total) + '%</em></li>';
+    }).join('');
+
+    // this week by day (Mon–Sun) — today is the orange bar
+    var wd = [], wmax = 0;
+    for (var n = 0; n < 7; n++) { var dd = new Date(ws); dd.setDate(ws.getDate() + n); wd.push({d: ymd(dd), v: 0}); }
+    LOCAL.items.forEach(function(i){ wd.forEach(function(x){ if (x.d === i.date) x.v += i.amt; }); });
+    wd.forEach(function(x){ if (x.v > wmax) wmax = x.v; });
+    var wdName = new Intl.DateTimeFormat(T.locale, {weekday: 'short'});
+    $('wbars').innerHTML = wd.map(function(x){
+      var isToday = x.d === td, h = wmax ? Math.max(6, Math.round(x.v / wmax * 90)) : 6;
+      return '<div class="' + (isToday ? 'now' : '') + '"><em>' + (x.v ? money(x.v) : '') + '</em><i style="height:' + h + 'px"></i><small>' + wdName.format(dateOf(x.d)) + '</small></div>';
     }).join('');
 
     // quick picks
@@ -431,6 +458,12 @@
     }
     if (t.hasAttribute('data-cat')) { selCat = t.getAttribute('data-cat'); render(); return; }
     var act = t.getAttribute('data-act');
+    if (act === 'go') {
+      var to = t.getAttribute('data-to'), el = $(to);
+      if (el) el.scrollIntoView({behavior: 'smooth', block: 'start'});
+      if (to === 'formcard') setTimeout(function(){ $('amt').focus({preventScroll: true}); }, 350);
+      return;
+    }
     if (act === 'lang') {
       LOCAL.lang = lang === 'el' ? 'en' : 'el'; saveLocal();
       setLang(LOCAL.lang); buildShell(); refresh();

@@ -153,14 +153,14 @@
   function buildShell(){
     $('root').innerHTML =
       '<div class="installbar" id="installbar" hidden></div>' +
-      '<header class="top"><div class="brand">Pocketfold</div><div class="topright"><div class="status" id="status" role="status"></div>' +
+      '<header class="top"><div class="brand"><span class="logo" aria-hidden="true">€</span>Pocketfold</div><div class="topright"><div class="status" id="status" role="status"></div>' +
         '<button type="button" class="langsw" data-act="lang" aria-label="' + T.langBtnLabel + '">' + T.langBtn + '</button></div></header>' +
       '<section class="periods" aria-label="' + T.periodsAria + '">' +
         '<div class="ptile"><span>' + T.pToday + '</span><b id="p-day"></b></div>' +
         '<div class="ptile"><span>' + T.pWeek + '</span><b id="p-week"></b></div>' +
         '<div class="ptile"><span>' + T.pMonth + '</span><b id="p-month"></b></div>' +
       '</section>' +
-      '<section class="card" aria-label="' + T.monthSummary + '">' +
+      '<section class="card hero" aria-label="' + T.monthSummary + '">' +
         '<div class="mnav"><button class="icon" id="prev" type="button" aria-label="' + T.prevMonth + '">‹</button><h1 id="mlabel"></h1><button class="icon" id="next" type="button" aria-label="' + T.nextMonth + '">›</button></div>' +
         '<div class="total"><span class="lbl">' + T.spent + '</span><span id="total" class="big"></span><span id="count" class="sub"></span></div>' +
         '<div id="cmp" class="cmp"></div>' +

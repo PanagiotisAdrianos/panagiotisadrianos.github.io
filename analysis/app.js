@@ -113,10 +113,11 @@ async function startNew(playerId) {
 $('file').onchange = async () => {
   const file = $('file').files[0];
   if (!file) return;
+  $('pickText').textContent = 'Φόρτωση βίντεο…'; setupNote('');
   let pid = selPlayer;
   if (!pid) {
-    const name = $('playerName').value.trim();
-    if (!name) { $('file').value = ''; setupNote('Γράψε πρώτα το όνομα του παίκτη.'); $('playerName').focus(); return; }
+    // no name typed: still go on, with a name the coach can see in the list
+    const name = $('playerName').value.trim() || `Παίκτης ${(await db.all('players')).length + 1}`;
     pid = db.uid();
     await db.put('players', { id: pid, name, hand: selHand });
   } else {
@@ -124,12 +125,13 @@ $('file').onchange = async () => {
     p.hand = selHand; await db.put('players', p);
   }
   currentPlayer = pid;
-  $('pickText').textContent = file.name;
   let v;
-  try { v = await loadVideo(file); } catch { setupNote('Δεν μπόρεσα να ανοίξω αυτό το βίντεο.'); return; }
+  try { v = await loadVideo(file); }
+  catch (e) { $('pickText').textContent = 'Τράβηξε ή διάλεξε βίντεο'; $('file').value = ''; setupNote(e.message === 'timeout' ? 'Το βίντεο άργησε πολύ να ανοίξει. Δοκίμασε ένα πιο σύντομο κομμάτι.' : 'Δεν μπόρεσα να ανοίξω αυτό το βίντεο.'); return; }
+  $('pickText').textContent = file.name;
   setStep(2);
   $('setupCard').hidden = true; $('pickCard').hidden = false;
-  $('pickNote').textContent = 'Ψάχνω άτομα στο πρώτο καρέ…';
+  $('pickNote').textContent = 'Ψάχνω τον παίκτη στο πρώτο καρέ… Την πρώτη φορά κατεβαίνει και το μοντέλο (περίπου 10 MB).';
   let found;
   try {
     for (const t of [0.3, 1, 2, Math.max(0, v.duration / 2)]) { found = await detectPeople(v, Math.min(t, v.duration - 0.05), prefs.model); if (found.people.length) break; }

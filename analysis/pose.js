@@ -33,11 +33,22 @@ async function landmarker(variant, numPoses) {
 }
 
 export async function loadVideo(file) {
+  document.getElementById('work-video')?.remove();
   const v = document.createElement('video');
+  v.id = 'work-video';
   v.muted = true; v.playsInline = true; v.preload = 'auto';
+  v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+  // Safari on iPhone decodes frames reliably only for a video that is in the page
+  v.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+  document.body.append(v);
   v.src = URL.createObjectURL(file);
-  await new Promise((res, rej) => { v.onloadedmetadata = res; v.onerror = () => rej(new Error('video')); });
-  // iOS only decodes after a first play/seek
+  await new Promise((res, rej) => {
+    const t = setTimeout(() => rej(new Error('timeout')), 30000);
+    v.onloadedmetadata = () => { clearTimeout(t); res(); };
+    v.onerror = () => { clearTimeout(t); rej(new Error('video')); };
+    v.load();
+  });
+  // iOS only decodes after a first play
   try { await v.play(); v.pause(); } catch {}
   return v;
 }

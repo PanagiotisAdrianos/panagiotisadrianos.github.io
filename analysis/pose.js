@@ -5,7 +5,7 @@ const LIB_VER = '1.2.3';
 const CDN = {
   lib: `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${LIB_VER}/vision_bundle.mjs`,
   wasm: `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${LIB_VER}/wasm`,
-  model: v => `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${v}/float16/1/pose_landmarker_${v}.task`,
+  model: v => `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${v}/float16/latest/pose_landmarker_${v}.task`,
 };
 // ?local uses files next to the app (for testing without internet)
 const LOCAL = new URLSearchParams(location.search).has('local');

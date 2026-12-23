@@ -123,6 +123,7 @@
   var view = today().slice(0, 7);
   var selCat = 'food';
   var D = {budget: 0, month: [], recent: []};
+  var openCat = null; // η κατηγορία που είναι ανοιχτή στα κουτάκια
   var pendingDel = null, pendingStop = null, editingBudget = false, editingId = null, flash = '', flashTimer = null;
 
   function saveLocal(){
@@ -280,8 +281,15 @@
     items.forEach(function(i){ by[i.cat] = (by[i.cat] || 0) + i.amt; });
     var rows = CAT_KEYS.filter(function(k){ return by[k]; }).sort(function(a, z){ return by[z] - by[a]; });
     $('stack').innerHTML = rows.map(function(k){ return '<span style="flex:' + by[k] + ';background:' + CAT_COLORS[k] + '"></span>'; }).join('');
-    $('cats').innerHTML = rows.map(function(k){
-      return '<li><span class="cn"><i style="background:' + CAT_COLORS[k] + '"></i>' + T.cats[k] + '</span><b>' + money(by[k]) + '</b><em>' + Math.round(by[k] * 100 / total) + '%</em></li>';
+    // τα έξοδα της ανοιχτής κατηγορίας μπαίνουν κάτω από τη σειρά (2 κουτάκια) που πατήθηκε
+    var openAt = rows.indexOf(openCat);
+    var panelAfter = openAt < 0 ? -1 : Math.min(openAt | 1, rows.length - 1);
+    $('cats').innerHTML = rows.map(function(k, n){
+      var open = n === openAt;
+      return '<li><button type="button" class="ctile" data-act="cat" data-key="' + k + '" aria-expanded="' + open + '">' +
+        '<span class="cn"><i style="background:' + CAT_COLORS[k] + '"></i>' + T.cats[k] + '</span><b>' + money(by[k]) + '</b><em>' + Math.round(by[k] * 100 / total) + '%</em>' +
+        '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></li>' +
+        (n === panelAfter ? catPanel(openCat, items, openAt % 2) : '');
     }).join('');
 
     // this week by day (Mon–Sun) — today is the orange bar
@@ -331,6 +339,28 @@
     renderSubs();
     renderBackup();
     showStatus();
+  }
+
+  // Η λίστα με τα έξοδα μιας κατηγορίας για τον μήνα που βλέπεις, από το πιο πρόσφατο
+  function catPanel(k, items, col){
+    var arr = items.filter(function(i){ return i.cat === k; }).sort(function(a, z){
+      return a.date < z.date ? 1 : a.date > z.date ? -1 : (z.created || 0) - (a.created || 0);
+    });
+    var day = new Intl.DateTimeFormat(T.locale, {weekday: 'short', day: 'numeric', month: 'short'});
+    return '<li class="cpanel ' + (col ? 'right' : 'left') + '" id="cpanel"><div class="cph"><span>' + T.cats[k] + ' · ' + monthName(view) + '</span><span>' + T.count(arr.length) + '</span></div>' +
+      arr.map(function(i){
+        return '<button type="button" class="crow" data-act="edit" data-id="' + esc(i.id) + '"><span class="cwhat">' + esc(i.note || T.cats[k]) + (i.sub ? ' <em class="tag">↻ ' + T.subTag + '</em>' : '') +
+          '<small>' + day.format(dateOf(i.date)) + '</small></span><strong>' + money(i.amt) + '</strong></button>';
+      }).join('') + '</li>';
+  }
+  // Κατεβάζει την οθόνη όσο χρειάζεται για να φανεί η λίστα, χωρίς να χαθεί το κουτάκι που πατήθηκε
+  function revealPanel(tile){
+    var p = $('cpanel');
+    if (!p) return;
+    var need = p.getBoundingClientRect().bottom - (window.innerHeight - 120);
+    var room = tile.getBoundingClientRect().top - 70;
+    var by = Math.min(need, room);
+    if (by > 0) window.scrollBy({top: by, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'});
   }
 
   function prevYm(ym){ var d = dateOf(ym); d.setMonth(d.getMonth() - 1); return d.getFullYear() + '-' + pad(d.getMonth() + 1); }
@@ -462,6 +492,14 @@
       var to = t.getAttribute('data-to'), el = $(to);
       if (el) el.scrollIntoView({behavior: 'smooth', block: 'start'});
       if (to === 'formcard') setTimeout(function(){ $('amt').focus({preventScroll: true}); }, 350);
+      return;
+    }
+    if (act === 'cat') {
+      var key = t.getAttribute('data-key');
+      openCat = openCat === key ? null : key;
+      render();
+      var tile = document.querySelector('.ctile[data-key="' + key + '"]');
+      if (tile) { tile.focus({preventScroll: true}); if (openCat) revealPanel(tile); }
       return;
     }
     if (act === 'lang') {

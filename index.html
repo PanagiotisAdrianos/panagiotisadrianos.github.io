@@ -174,10 +174,25 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;background:radial-grad
 .sect{font-size:.8rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:4px 2px 8px}
 /* κατηγορίες ως γυάλινα κουτάκια σε 2 στήλες */
 .cats{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
-.cats li{display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:12px 14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.cats li{display:block;min-width:0}
+.ctile{position:relative;width:100%;color:inherit;font:inherit;text-align:left;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:12px 14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
 .cats .cn{display:flex;align-items:center;gap:7px;font-size:.8rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cats li b{font-size:1.35rem;font-weight:800}
-.cats li em{text-align:left;color:#dcd6ff;font-weight:700}
+.cats li .ctile em{text-align:left;color:#dcd6ff;font-weight:700}
+.ctile .chev{position:absolute;right:14px;bottom:13px;width:18px;height:18px;color:var(--muted);transition:transform .2s}
+.ctile[aria-expanded="true"]{background:rgba(255,255,255,.26);border-color:rgba(255,255,255,.6)}
+.ctile[aria-expanded="true"] .chev{transform:rotate(180deg);color:#fff}
+/* η λίστα που ανοίγει κάτω από το κουτάκι, με βελάκι προς αυτό */
+.cats .cpanel{grid-column:1/-1;position:relative;background:#f0eeff;color:#17124a;border-radius:20px;padding:12px 16px 6px;margin-top:2px}
+.cpanel::before{content:'';position:absolute;top:-6px;width:14px;height:14px;background:inherit;border-radius:3px;transform:rotate(45deg)}
+.cpanel.left::before{left:calc(25% - 10px)}
+.cpanel.right::before{left:calc(75% - 4px)}
+.cph{display:flex;justify-content:space-between;gap:10px;font-size:.8rem;font-weight:600;color:#4b4585;padding-bottom:6px}
+.crow{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:52px;padding:8px 0;border:0;border-top:1px solid rgba(23,18,74,.14);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.cwhat{min-width:0;font-weight:600;overflow-wrap:anywhere}
+.cwhat small{display:block;font-weight:400;font-size:.8rem;color:#4b4585}
+.cats .cpanel .tag{color:#5b46e5;background:rgba(91,70,229,.13);font-size:.72rem}
+.crow strong{white-space:nowrap;font-variant-numeric:tabular-nums}
 /* ραβδόγραμμα εβδομάδας σε ανοιχτή κάρτα: ριγέ μπάρες, η σημερινή πορτοκαλί */
 .weekcard{background:rgba(240,238,255,.95);border-color:transparent;color:#17124a}
 .weekcard h2{color:#4b4585;font-size:.8rem;text-transform:uppercase;letter-spacing:.06em}

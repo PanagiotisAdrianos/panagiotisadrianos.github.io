@@ -18,6 +18,9 @@
       spent: 'Ξόδεψες', loading: 'Φόρτωση…', count: function(n){ return n === 1 ? '1 έξοδο' : n + ' έξοδα'; }, noneMonth: 'Κανένα έξοδο αυτόν τον μήνα',
       budgetLabel: 'Μηνιαίος προϋπολογισμός σε ευρώ', budgetPh: 'π.χ. 400', save: 'Αποθήκευση', cancel: 'Άκυρο',
       budget: 'Προϋπολογισμός', left: 'Απομένουν', over: 'Ξεπέρασες κατά', changeBudget: 'Αλλαγή προϋπολογισμού', setBudget: 'Όρισε μηνιαίο προϋπολογισμό',
+      goalsSet: 'Όρισε στόχους', goalsChange: 'Αλλαγή στόχων', goalsTitle: 'Στόχος κάθε μήνα', goalsHint: 'Άφησε κενό όπου δεν θέλεις στόχο.', goalsSaved: 'Οι στόχοι αποθηκεύτηκαν',
+      goalOf: 'από', goalOver: 'Πάνω κατά', goalsSpent: function(a){ return 'Αυτόν τον μήνα: ' + a; },
+      goalsSum: function(a, b){ return 'Σύνολο στόχων: <strong>' + a + '</strong>' + (b ? ' · Προϋπολογισμός: <strong>' + b + '</strong>' : ''); },
       newExp: 'Νέο έξοδο', editExp: 'Επεξεργασία εξόδου', recentAria: 'Πρόσφατα έξοδα για γρήγορη καταχώριση',
       amountLabel: 'Ποσό σε ευρώ', amountPh: '0,00', catAria: 'Κατηγορία',
       note: 'Περιγραφή (προαιρετικά)', notePh: 'π.χ. Καφές με παρέα', date: 'Ημερομηνία',
@@ -59,6 +62,9 @@
       spent: 'You spent', loading: 'Loading…', count: function(n){ return n === 1 ? '1 expense' : n + ' expenses'; }, noneMonth: 'No expenses this month',
       budgetLabel: 'Monthly budget in euros', budgetPh: 'e.g. 400', save: 'Save', cancel: 'Cancel',
       budget: 'Budget', left: 'Left', over: 'Over by', changeBudget: 'Change budget', setBudget: 'Set a monthly budget',
+      goalsSet: 'Set goals', goalsChange: 'Change goals', goalsTitle: 'Goal for every month', goalsHint: 'Leave a category empty for no goal.', goalsSaved: 'Goals saved',
+      goalOf: 'of', goalOver: 'Over by', goalsSpent: function(a){ return 'This month: ' + a; },
+      goalsSum: function(a, b){ return 'Goals total: <strong>' + a + '</strong>' + (b ? ' · Budget: <strong>' + b + '</strong>' : ''); },
       newExp: 'New expense', editExp: 'Edit expense', recentAria: 'Recent expenses for quick entry',
       amountLabel: 'Amount in euros', amountPh: '0.00', catAria: 'Category',
       note: 'Description (optional)', notePh: 'e.g. Coffee with friends', date: 'Date',
@@ -99,11 +105,18 @@
   function ymd(d){ return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function today(){ return ymd(new Date()); }
   function dateOf(s){ var p = s.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2] || 1); }
+  // κρατάει μόνο γνωστές κατηγορίες με θετικό ποσό (σε λεπτά)
+  function cleanGoals(g){
+    var out = {};
+    CAT_KEYS.forEach(function(k){ var v = g && g[k]; if (typeof v === 'number' && isFinite(v) && v > 0) out[k] = Math.round(v); });
+    return out;
+  }
   function catOf(k){ return CAT_KEYS.indexOf(k) > -1 ? k : 'other'; }
 
-  var LOCAL = {budget: 0, items: [], lang: null, subs: []};
+  var LOCAL = {budget: 0, items: [], lang: null, subs: [], goals: {}};
   try { var raw = localStorage.getItem(LS); if (raw) { var p0 = JSON.parse(raw); if (p0 && Array.isArray(p0.items)) LOCAL = p0; } } catch (e) {}
   if (!Array.isArray(LOCAL.subs)) LOCAL.subs = [];
+  LOCAL.goals = cleanGoals(LOCAL.goals);
 
   var lang = LOCAL.lang === 'en' || LOCAL.lang === 'el' ? LOCAL.lang : null;
   var T = STR[lang || 'el'];
@@ -114,6 +127,7 @@
     document.documentElement.lang = l;
   }
   function money(c){ return fmt.format(c / 100); }
+  function moneyShort(c){ return money(c).replace(/[.,]00(?!\d)/, ''); }
   function amtText(c){ return (c / 100).toFixed(2).replace('.', T.dec); }
   function monthName(ym){ return new Intl.DateTimeFormat(T.locale, {month: 'long', year: 'numeric'}).format(dateOf(ym)); }
   function monthOnly(ym){ return new Intl.DateTimeFormat(T.locale, {month: 'long'}).format(dateOf(ym)); }
@@ -175,7 +189,7 @@
         '<div id="stack" class="stack" aria-hidden="true"></div>' +
       '</section>' +
       // κουτάκια ανά κατηγορία (πριν ήταν λίστα μέσα στη σύνοψη)
-      '<section aria-labelledby="catt"><h2 class="sect" id="catt">' + T.catsTitle + '</h2><ul id="cats" class="cats"></ul></section>' +
+      '<section aria-labelledby="catt"><div class="secthead"><h2 class="sect" id="catt">' + T.catsTitle + '</h2><button type="button" class="link" id="goalbtn" data-act="gedit" aria-expanded="false" aria-controls="goaled"></button></div><div id="goaled"></div><ul id="cats" class="cats"></ul></section>' +
       // ραβδόγραμμα: πόσα ξόδεψες κάθε μέρα αυτής της εβδομάδας
       '<section class="card weekcard" aria-labelledby="wkt"><h2 id="wkt">' + T.weekTitle + '</h2><div class="wbars" id="wbars"></div></section>' +
       '<section class="card" id="formcard">' +
@@ -279,15 +293,18 @@
     // categories
     var by = {};
     items.forEach(function(i){ by[i.cat] = (by[i.cat] || 0) + i.amt; });
-    var rows = CAT_KEYS.filter(function(k){ return by[k]; }).sort(function(a, z){ return by[z] - by[a]; });
-    $('stack').innerHTML = rows.map(function(k){ return '<span style="flex:' + by[k] + ';background:' + CAT_COLORS[k] + '"></span>'; }).join('');
+    // όσες έχουν στόχο φαίνονται και με μηδέν έξοδα
+    var goals = LOCAL.goals;
+    var rows = CAT_KEYS.filter(function(k){ return by[k] || goals[k]; }).sort(function(a, z){ return (by[z] || 0) - (by[a] || 0); });
+    $('goalbtn').textContent = Object.keys(goals).length ? T.goalsChange : T.goalsSet;
+    $('stack').innerHTML = rows.filter(function(k){ return by[k]; }).map(function(k){ return '<span style="flex:' + by[k] + ';background:' + CAT_COLORS[k] + '"></span>'; }).join('');
     // τα έξοδα της ανοιχτής κατηγορίας μπαίνουν κάτω από τη σειρά (2 κουτάκια) που πατήθηκε
     var openAt = rows.indexOf(openCat);
     var panelAfter = openAt < 0 ? -1 : Math.min(openAt | 1, rows.length - 1);
     $('cats').innerHTML = rows.map(function(k, n){
-      var open = n === openAt;
+      var open = n === openAt, sum = by[k] || 0, share = (total ? Math.round(sum * 100 / total) : 0) + '%', g = goals[k];
       return '<li><button type="button" class="ctile" data-act="cat" data-key="' + k + '" aria-expanded="' + open + '">' +
-        '<span class="cn"><i style="background:' + CAT_COLORS[k] + '"></i>' + T.cats[k] + '</span><b>' + money(by[k]) + '</b><em>' + Math.round(by[k] * 100 / total) + '%</em>' +
+        '<span class="cn"><i style="background:' + CAT_COLORS[k] + '"></i>' + T.cats[k] + (g ? '<small>' + share + '</small>' : '') + '</span><b>' + money(sum) + '</b>' + (g ? goalHtml(sum, g) : '<em>' + share + '</em>') +
         '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></li>' +
         (n === panelAfter ? catPanel(openCat, items, openAt % 2) : '');
     }).join('');
@@ -339,6 +356,49 @@
     renderSubs();
     renderBackup();
     showStatus();
+  }
+
+  // Πρόοδος προς τον στόχο μέσα στο κουτάκι: κίτρινο πάνω από 85%, κόκκινο όταν ξεπεραστεί
+  function goalHtml(sum, g){
+    var left = g - sum, cls = left < 0 ? 'over' : sum / g > 0.85 ? 'warn' : '';
+    return '<em>' + T.goalOf + ' ' + moneyShort(g) + '</em>' +
+      '<span class="bar ' + cls + '"><span style="width:' + Math.min(100, sum / g * 100).toFixed(1) + '%"></span></span>' +
+      '<span class="gleft ' + cls + '">' + (left < 0 ? T.goalOver : T.left) + ' ' + money(Math.abs(left)) + '</span>';
+  }
+
+  // Η φόρμα των στόχων μένει έξω από το render(), για να μη χάνονται όσα γράφεις
+  function openGoals(){
+    var cur = today().slice(0, 7), by = {};
+    LOCAL.items.forEach(function(i){ if (i.ym === cur) by[catOf(i.cat)] = (by[catOf(i.cat)] || 0) + i.amt; });
+    $('goaled').innerHTML = '<form id="goalform" class="card goalform" novalidate><h2>' + T.goalsTitle + '</h2><p class="hint">' + T.goalsHint + '</p>' +
+      CAT_KEYS.map(function(k){
+        var g = LOCAL.goals[k];
+        return '<div class="grow"><label for="g-' + k + '"><span><i class="dot" style="background:' + CAT_COLORS[k] + '"></i>' + T.cats[k] + '</span><small>' + T.goalsSpent(money(by[k] || 0)) + '</small></label>' +
+          '<input id="g-' + k + '" data-goal="' + k + '" inputmode="decimal" autocomplete="off" placeholder="–" value="' + (g ? amtText(g).replace(/[.,]00$/, '') : '') + '"><span aria-hidden="true">€</span></div>';
+      }).join('') +
+      '<p class="gsum" id="gsum"></p><p id="gerr" class="err" role="alert"></p>' +
+      '<div class="formfoot"><button class="primary" type="submit">' + T.save + '</button><button type="button" class="link" data-act="gcancel">' + T.cancel + '</button></div></form>';
+    $('goalbtn').setAttribute('aria-expanded', 'true');
+    goalSum();
+  }
+  function closeGoals(){ $('goaled').innerHTML = ''; $('goalbtn').setAttribute('aria-expanded', 'false'); }
+  function goalInputs(){ return Array.prototype.slice.call(document.querySelectorAll('[data-goal]')); }
+  function goalSum(){
+    var sum = goalInputs().reduce(function(s, el){ return s + (parseAmount(el.value) || 0); }, 0);
+    $('gsum').innerHTML = T.goalsSum(moneyShort(sum), LOCAL.budget ? moneyShort(LOCAL.budget) : '');
+  }
+  function saveGoals(){
+    var out = {}, bad = null;
+    goalInputs().forEach(function(el){
+      var c = el.value.trim() ? parseAmount(el.value) : 0, wrong = isNaN(c) || c > 100000000;
+      el.setAttribute('aria-invalid', wrong ? 'true' : 'false');
+      if (wrong) bad = bad || el; else out[el.getAttribute('data-goal')] = c;
+    });
+    if (bad) { $('gerr').textContent = T.errAmount; bad.focus(); return; }
+    LOCAL.goals = cleanGoals(out);
+    if (document.activeElement) document.activeElement.blur();
+    saveLocal(); closeGoals(); refresh(); say(T.goalsSaved);
+    $('catt').scrollIntoView({block: 'center'});
   }
 
   // Η λίστα με τα έξοδα μιας κατηγορίας για τον μήνα που βλέπεις, από το πιο πρόσφατο
@@ -543,6 +603,8 @@
       downloadFile('pocketfold-' + view + '.csv', '﻿' + lines.join('\r\n'), 'text/csv;charset=utf-8');
     } else if (act === 'export') { exportBackup(); }
     else if (act === 'install') { doInstall(); }
+    else if (act === 'gedit') { if ($('goalform')) closeGoals(); else openGoals(); }
+    else if (act === 'gcancel') { closeGoals(); }
     else if (act === 'bedit') { editingBudget = true; render(); }
     else if (act === 'bcancel') { editingBudget = false; render(); }
     else if (act === 'bsave') {
@@ -577,7 +639,7 @@
   }
 
   function exportBackup(){
-    var data = {app: 'pocketfold', version: 1, exported: new Date().toISOString(), budget: LOCAL.budget || 0, items: LOCAL.items, subs: LOCAL.subs};
+    var data = {app: 'pocketfold', version: 1, exported: new Date().toISOString(), budget: LOCAL.budget || 0, goals: LOCAL.goals, items: LOCAL.items, subs: LOCAL.subs};
     downloadFile('pocketfold-backup-' + today() + '.json', JSON.stringify(data), 'application/json').then(function(done){
       if (!done) return;
       LOCAL.lastBackup = Date.now(); saveLocal(); renderBackup();
@@ -600,6 +662,7 @@
         have[i.id] = 1; added++;
       });
       if (!LOCAL.budget && p.budget > 0) LOCAL.budget = Math.round(p.budget);
+      if (!Object.keys(LOCAL.goals).length) LOCAL.goals = cleanGoals(p.goals);
       (Array.isArray(p.subs) ? p.subs : []).forEach(function(x){
         if (!x || !x.id || typeof x.amt !== 'number' || x.amt <= 0 || !/^\d{4}-\d{2}$/.test(x.last || '')) return;
         var mine = LOCAL.subs.filter(function(y){ return y.id === String(x.id); })[0];
@@ -632,7 +695,8 @@
   // ---------- events (delegated, so they survive a language switch) ----------
   var root = $('root');
   root.addEventListener('click', function(ev){ var t = ev.target.closest('button'); if (t) onClick(t); });
-  root.addEventListener('submit', function(ev){ ev.preventDefault(); if (ev.target.id === 'form') onSubmit(); });
+  root.addEventListener('submit', function(ev){ ev.preventDefault(); if (ev.target.id === 'form') onSubmit(); else if (ev.target.id === 'goalform') saveGoals(); });
+  root.addEventListener('input', function(ev){ if (ev.target.hasAttribute('data-goal')) goalSum(); });
   root.addEventListener('change', function(ev){
     if (ev.target.id !== 'importFile') return;
     var f = ev.target.files && ev.target.files[0];

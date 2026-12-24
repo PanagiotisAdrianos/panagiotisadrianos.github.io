@@ -182,6 +182,33 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;background:radial-grad
 .ctile .chev{position:absolute;right:14px;bottom:13px;width:18px;height:18px;color:var(--muted);transition:transform .2s}
 .ctile[aria-expanded="true"]{background:rgba(255,255,255,.26);border-color:rgba(255,255,255,.6)}
 .ctile[aria-expanded="true"] .chev{transform:rotate(180deg);color:#fff}
+/* στόχος ανά κατηγορία: μπάρα μέσα στο κουτάκι και φόρμα με τα ποσά */
+.ctile{height:100%}
+.cats .cn{max-width:100%}
+.cats .ctile:has(.bar) .cn{width:100%}
+.cn small{margin-left:auto;padding-left:6px;font-size:.75rem;font-weight:700;color:#dcd6ff}
+.ctile .bar{width:100%;height:6px;margin:6px 0 4px;background:rgba(255,255,255,.18)}
+.ctile .bar>span{background:#b9afff}
+.ctile .bar.warn>span{background:var(--warn)}
+.ctile .bar.over>span{background:var(--danger)}
+.gleft{font-size:.76rem;font-weight:600;color:var(--muted);padding-right:22px;font-variant-numeric:tabular-nums}
+.gleft.warn{color:var(--warn)}
+.gleft.over{color:#ffb3ac}
+.secthead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:4px}
+.secthead .sect{margin:4px 2px}
+.secthead .link{color:#dcd6ff;min-height:44px;padding:0 2px}
+.goalform{gap:0;margin-bottom:12px}
+.goalform h2{margin-bottom:4px}
+.grow{display:grid;grid-template-columns:1fr 96px auto;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.grow label{margin:0;font-size:.95rem;font-weight:600;color:var(--ink)}
+.grow label span{display:flex;align-items:center;gap:8px}
+.grow label small{font-weight:400;font-size:.78rem;color:var(--muted)}
+.grow input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:rgba(255,255,255,.08);color:var(--ink);font:inherit;font-size:16px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.grow input[aria-invalid="true"]{border-color:var(--danger)}
+.gsum{margin:0;padding:12px 0;border-top:1px solid var(--line);font-size:.88rem;color:var(--muted)}
+.gsum strong{color:var(--ink)}
+.goalform .err{margin-bottom:10px}
+.goalform .link{color:#dcd6ff}
 /* η λίστα που ανοίγει κάτω από το κουτάκι, με βελάκι προς αυτό */
 .cats .cpanel{grid-column:1/-1;position:relative;background:#f0eeff;color:#17124a;border-radius:20px;padding:12px 16px 6px;margin-top:2px}
 .cpanel::before{content:'';position:absolute;top:-6px;width:14px;height:14px;background:inherit;border-radius:3px;transform:rotate(45deg)}

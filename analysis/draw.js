@@ -76,7 +76,7 @@ export function drawFigure(cx, g, map, k, torso, color, w) {
 
 // ---------- the reference forehand on the "Το σωστό" and home screens
 const ORDER = ['ready', 'back', 'contact', 'follow', 'recover'];
-const STEP = [0.69, 0.48, 0.47, 0.63, 0.32];           // seconds from each phase to the next
+const STEP = [0.66, 0.52, 0.47, 0.62, 0.46];           // seconds from each phase to the next
 const HOLD = 0;
 const MODEL = (() => {                                // average proportions, torso = 100
   const f = Array.from({ length: 33 }, () => [0, 0, 1]);
@@ -95,7 +95,7 @@ export const phaseTime = i => STEP.slice(0, i).reduce((a, b) => a + b + HOLD, 0)
 // The 3D player is loaded once, on first use. If the phone cannot show it, the line figure stays.
 let stage = null, stageJob = null;
 export function loadHuman() {
-  return stageJob ||= import('./human.js').then(m => m.createStage(document.createElement('canvas'), new URL('./player.glb', import.meta.url).href))
+  return stageJob ||= import('./human.js').then(m => m.createStage(document.createElement('canvas'), new URL('./man.glb', import.meta.url).href, 'grid'))
     .then(s => (stage = s)).catch(e => { console.warn('3D player', e); stage = false; return false; });
 }
 
@@ -112,9 +112,21 @@ export function drawReference(canvas, t, C, showKnee, view = 0, kind = 'power') 
   const cx = canvas.getContext('2d');
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, canvas.width, canvas.height); cx.drawImage(r.canvas, 0, 0);
   if (showKnee) {
+    // the racket arm and its elbow angle, drawn over the figure
+    const [S, E, H] = r.arm, col = kind === 'power' ? '#ff3b5c' : '#ffe04a';
     cx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    cx.font = '800 26px "Sofia Sans XC", sans-serif'; cx.fillStyle = '#fff'; cx.textAlign = 'right';
-    cx.fillText(Math.round(r.elbowDeg) + '°', r.elbow[0] - 16, r.elbow[1] - 10);
+    cx.strokeStyle = col; cx.lineWidth = 2.5; cx.lineCap = cx.lineJoin = 'round';
+    cx.beginPath(); cx.moveTo(...S); cx.lineTo(...E); cx.lineTo(...H); cx.stroke();
+    const a1 = Math.atan2(S[1] - E[1], S[0] - E[0]), a2 = Math.atan2(H[1] - E[1], H[0] - E[0]), turn = Math.atan2(Math.sin(a2 - a1), Math.cos(a2 - a1));
+    cx.beginPath(); cx.arc(...E, 13, a1, a1 + turn, turn < 0); cx.stroke();
+    cx.font = '800 25px "Sofia Sans XC", sans-serif'; cx.fillStyle = col; cx.textAlign = 'center';
+    // the number sits outside the bend, or beside the arm when it is folded
+    let m = a1 + turn / 2 + Math.PI;
+    if (Math.cos(m) * (r.body[0] - E[0]) + Math.sin(m) * (r.body[1] - E[1]) > 0) m += Math.PI;   // never over the body
+    cx.lineJoin = 'round'; cx.lineWidth = 5; cx.strokeStyle = 'rgba(11,13,20,.85)';
+    const lx = Math.min(w - 22, Math.max(22, E[0] + Math.cos(m) * 40)), ly = E[1] + Math.sin(m) * 32 + 8;
+    cx.strokeText(Math.round(r.elbowDeg) + '°', lx, ly);
+    cx.fillText(Math.round(r.elbowDeg) + '°', lx, ly);
   }
   if (showKnee && Math.abs(view) < 60) {
     const { i: a, u } = phaseAt(t), T = phaseTargets(C), k = T[ORDER[a]].knee + (T[ORDER[(a + 1) % 5]].knee - T[ORDER[a]].knee) * u;

@@ -183,6 +183,42 @@ sh=np.asarray(im).astype(float)
 IM={'skin':webp(tx('skin_young_caucasian_male.jpg').convert('RGB').resize((1024,1024)),80),'kit':webp(Image.fromarray(kit.astype('u1')).resize((512,512)),85),'kitn':webp(tx('outfit_male_casualsuit02_normal.jpg').convert('RGB').resize((1024,1024)),78),'shoe':webp(Image.fromarray(sh.clip(0,255).astype('u1'))),'hair':webp(tx('hair_short02.png').convert('RGBA').resize((1024,1024)),80),'eye':webp(tx('eyes_brown.png').convert('RGBA').resize((256,256))),'brow':webp(tx('eyebrows_eyebrow001.png').convert('RGBA').resize((256,256))),'lash':webp(tx('eyelashes_eyelashes01.png').convert('RGBA').resize((256,256)))}
 print({k:len(v) for k,v in IM.items()})
 parts=[('body',body,'skin',None,'OPAQUE',.6,None),('shirt',shirt,'kit','kitn','OPAQUE',.85,None),('shorts',shorts,None,'kitn','OPAQUE',.9,[.018,.030,.058,1]),('shoes',shoes,'shoe',None,'OPAQUE',.6,None),('hair',hair,'hair',None,'MASK',.7,None),('eyes',eyes,'eye',None,'MASK',.15,None),('brows',brow,'brow',None,'MASK',.8,None),('lashes',lash,'lash',None,'MASK',.8,None)]
+# --- the plain figure with the grid: low-poly body, one Catmull-Clark step
+import sys
+MAN=len(sys.argv)>1 and sys.argv[1]=='man'
+if MAN:
+    m_,a_=pack('proxies/body_male1591.pack');r=a_['refs'].reshape(-1,3);w_=a_['weights'].reshape(-1,3).astype(float);sc=np.array([abs(V0[p[0]][i]-V0[p[1]][i])/p[2] for i,p in enumerate(m_['scale'])]) if 'scale' in m_ else 1
+    Pm=(V[r]*w_[...,None]).sum(1)+a_['offsets'].reshape(-1,3)*sc;ww=np.clip(w_,0,None);ww/=ww.sum(1,keepdims=True);Wm=(W[r]*ww[...,None]).sum(1)
+    Q=a_['faceVerts'].reshape(-1,4).astype(int);Q=[list(q[:n]) for q,n in zip(Q,a_['faceSizes'])]
+    from scipy.sparse.csgraph import connected_components as cc_
+    E=np.array([(f[i],f[(i+1)%len(f)]) for f in Q for i in range(len(f))]);_,lb=cc_(coo_matrix((np.ones(len(E)),(E[:,0],E[:,1])),(len(Pm),len(Pm))),False);print('man pieces',np.bincount(lb))
+    for it in range(1):
+        X=np.c_[Pm,Wm];n=len(X);fp=np.array([X[f].mean(0) for f in Q]);ed={}
+        for fi,f in enumerate(Q):
+            for i in range(len(f)):ed.setdefault(tuple(sorted((f[i],f[(i+1)%len(f)]))),[]).append(fi)
+        ek=list(ed);ei={e:i for i,e in enumerate(ek)};ep=np.array([(X[a]+X[b]+fp[ed[(a,b)][0]]+fp[ed[(a,b)][1]])/4 if len(ed[(a,b)])==2 else (X[a]+X[b])/2 for a,b in ek])
+        Fs=np.zeros_like(X);nf=np.zeros(n);Rs=np.zeros_like(X);ne=np.zeros(n);bd=[[] for _ in range(n)]
+        for fi,f in enumerate(Q):
+            for v in f:Fs[v]+=fp[fi];nf[v]+=1
+        for a,b in ek:
+            md=(X[a]+X[b])/2
+            for v in(a,b):Rs[v]+=md;ne[v]+=1
+            if len(ed[(a,b)])==1:bd[a].append(md);bd[b].append(md)
+        nf=np.maximum(nf,1)[:,None];Y=(Fs/nf+2*Rs/np.maximum(ne,1)[:,None]+(nf-3)*X)/nf
+        for v in range(n):
+            if bd[v]:Y[v]=(X[v]*6+sum(bd[v][:2]))/8 if len(bd[v])>=2 else X[v]
+        E0=n;F0=n+len(ep);NQ=[]
+        for fi,f in enumerate(Q):
+            k=len(f)
+            for i in range(k):NQ.append([f[i],E0+ei[tuple(sorted((f[i],f[(i+1)%k])))],F0+fi,E0+ei[tuple(sorted((f[i-1],f[i])))]])
+        X=np.r_[Y,ep,fp];Pm=X[:,:3];Wm=np.clip(X[:,3:],0,None);Wm/=Wm.sum(1,keepdims=True);Q=NQ
+    Q=np.array(Q);Tm=np.r_[Q[:,:3],Q[:,[0,2,3]]];Nm=normals(Pm,Tm);k=len(Q);ix=np.arange(k*4).reshape(-1,4)
+    man=dict(P=Pm[Q].reshape(-1,3),N=Nm[Q].reshape(-1,3),W=Wm[Q].reshape(-1,Wm.shape[1]),UV=np.tile([[0,1],[1,1],[1,0],[0,0]],(k,1)).astype(float),T=np.r_[ix[:,:3],ix[:,[0,2,3]]])
+    cy=Pm[Q].mean(1)[:,1];cw=Wm[Q].mean(1);armq=armw(cw)
+    kit_=((cy>hem)&(cy<hip+1.0)&(armq<.2))|(cy<ank+.35)
+    man['C']=np.repeat(np.where(kit_[:,None],[38,40,58,255],[255,255,255,255]),4,0).astype('u1')
+    ground0=shoes['P'][:,1].min();man['P'][:,1]-=man['P'][:,1].min()-ground0
+    parts=[('man',man,None,None,'OPAQUE',.6,None)];IM={}
 # --- GLB
 S=.0924;ground=min(shoes['P'][:,1].min(),1e9);off=np.array([0,-ground,-J['hips'][2]])
 buf=bytearray();bv=[];ac=[]
@@ -204,6 +240,7 @@ for nm,m,t,nt,al,ro,co in parts:
       NORMAL=acc_(np.c_[np.round(m['N']/np.maximum(np.linalg.norm(m['N'],axis=1,keepdims=True),1e-9)*127),np.zeros(n)].astype('i1'),5120,'VEC3',True),
       TEXCOORD_0=acc_((np.c_[m['UV'][:,0],1-m['UV'][:,1]]).astype('<f4'),5126,'VEC2'),
       JOINTS_0=acc_(np.where(q>0,o,0).astype('u1'),5121,'VEC4'),WEIGHTS_0=acc_(q.astype('u1'),5121,'VEC4',True))
+    if 'C' in m:at['COLOR_0']=acc_(m['C'],5121,'VEC4',True)
     bv[ac[at['NORMAL']]['bufferView']]['byteStride']=4
     pbr=dict(metallicFactor=0,roughnessFactor=ro)
     if t:pbr['baseColorTexture']={'index':names.index(t)}
@@ -218,8 +255,10 @@ B0=len(parts);nodes=[dict(name=p[0],mesh=i,skin=0) for i,p in enumerate(parts)]
 w=lambda b:(J[b]+off)*S
 for b in BONES:nodes.append(dict(name=b,translation=(w(b)-(w(PAR[b]) if PAR[b] else 0)).tolist(),**({'children':[B0+BONES.index(c) for c in BONES if PAR[c]==b]} if any(PAR[c]==b for c in BONES) else {})))
 ibm=np.array([np.array([[1,0,0,-w(b)[0]],[0,1,0,-w(b)[1]],[0,0,1,-w(b)[2]],[0,0,0,1]]).T.ravel() for b in BONES]).astype('<f4')
-js=dict(asset=dict(version='2.0',generator='technique app',copyright='MakeHuman assets, CC0'),extensionsUsed=['EXT_texture_webp'],extensionsRequired=['EXT_texture_webp'],scene=0,scenes=[dict(nodes=list(range(B0))+[B0])],nodes=nodes,meshes=meshes,materials=mats,images=images,textures=tex,samplers=[dict(magFilter=9729,minFilter=9987,wrapS=10497,wrapT=10497)],skins=[dict(joints=[B0+i for i in range(len(BONES))],inverseBindMatrices=acc_(ibm,5126,'MAT4',t=None),skeleton=B0)],accessors=ac,bufferViews=bv,extras=dict(hands=info,toe=((J['toeR']-J['footR'])*S).tolist(),height=float((V[:13380,1].max()-ground)*S)))
+js=dict(asset=dict(version='2.0',generator='technique app',copyright='MakeHuman assets, CC0'),**({} if MAN else dict(extensionsUsed=['EXT_texture_webp'],extensionsRequired=['EXT_texture_webp'])),scene=0,scenes=[dict(nodes=list(range(B0))+[B0])],nodes=nodes,meshes=meshes,materials=mats,images=images,textures=tex,samplers=[dict(magFilter=9729,minFilter=9987,wrapS=10497,wrapT=10497)],skins=[dict(joints=[B0+i for i in range(len(BONES))],inverseBindMatrices=acc_(ibm,5126,'MAT4',t=None),skeleton=B0)],accessors=ac,bufferViews=bv,extras=dict(hands=info,toe=((J['toeR']-J['footR'])*S).tolist(),height=float((V[:13380,1].max()-ground)*S)))
 while len(buf)%4:buf.append(0)
+for k_ in('images','textures','samplers'):
+    if not js[k_] or MAN:js.pop(k_,None)
 js['buffers']=[dict(byteLength=len(buf))];h=json.dumps(js,separators=(',',':')).encode();h+=b' '*(-len(h)%4)
-open('player.glb','wb').write(struct.pack('<4sIIII',b'glTF',2,20+len(h)+8+len(buf),len(h),0x4E4F534A)+h+struct.pack('<II',len(buf),0x004E4942)+buf)
+open('man.glb' if MAN else 'player.glb','wb').write(struct.pack('<4sIIII',b'glTF',2,20+len(h)+8+len(buf),len(h),0x4E4F534A)+h+struct.pack('<II',len(buf),0x004E4942)+buf)
 print('glb',20+len(h)+8+len(buf),js['extras']['height'])

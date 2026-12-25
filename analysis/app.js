@@ -378,7 +378,7 @@ function renderPhases() {
   if (!sel) { $('phases').innerHTML = ''; return; }
   document.querySelectorAll('#strokes button').forEach(b => b.classList.toggle('on', +b.dataset.p === sel.peak));
   $('legend').textContent = ghost
-    ? 'Ο άνθρωπος δείχνει τη σωστή κίνηση, στο μέγεθος του παίκτη. Οι κόκκινες γραμμές είναι αυτό που έκανε.'
+    ? 'Η μωβ φιγούρα δείχνει τη σωστή κίνηση, στο μέγεθος του παίκτη. Οι κόκκινες γραμμές είναι αυτό που έκανε.'
     : 'Πράσινο σωστό, κόκκινο λάθος, γκρι δεν φαίνεται καθαρά και δεν μετράει. Η κίτρινη γραμμή είναι η μέση των ποδιών και η κουκκίδα οι ώμοι.';
   const stl = s.stills[sel.peak];
   $('phases').innerHTML = PHASES.map(([ph, name]) => {

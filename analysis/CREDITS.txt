@@ -1,4 +1,4 @@
-3D player (player.glb): body, skin, hair, clothes and shoes from MakeHuman assets, CC0 1.0
+3D player (man.glb): body from MakeHuman assets, CC0 1.0
 (Data Collection AB, Joel Palmius, Jonas Hauquier), http://www.makehumancommunity.org
 human.js contains three.js, MIT License, Copyright 2010-2026 three.js authors, https://threejs.org
 Sofia Sans, SIL Open Font License 1.1, see fonts/OFL.txt

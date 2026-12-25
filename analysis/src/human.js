@@ -2,7 +2,7 @@
 // Model space: x = player's left, y = up, z = towards the table. Metres.
 import {
   WebGLRenderer, Scene, PerspectiveCamera, OrthographicCamera, HemisphereLight, DirectionalLight, Group, Mesh, Vector3, Matrix4, Quaternion,
-  MeshStandardMaterial, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, ShadowMaterial, PCFShadowMap, ACESFilmicToneMapping, SRGBColorSpace, DoubleSide,
+  MeshStandardMaterial, BoxGeometry, CylinderGeometry, SphereGeometry, PlaneGeometry, ShadowMaterial, BufferGeometry, Float32BufferAttribute, LineSegments, LineBasicMaterial, PCFShadowMap, ACESFilmicToneMapping, SRGBColorSpace, DoubleSide,
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -14,7 +14,7 @@ export const STANCE = { back: [0.33, -0.20, 34], front: [-0.31, 0.20, 2] };   //
 
 // Stroke parameters at phase i, u of the way to the next one. The body follows the reference video,
 // the knees follow the coach's criteria.
-function mix(i, u, T, kind = 'power') {
+export function mix(i, u, T, kind = 'power') {
   const K = KEYS[kind], n = K.length, span = PHASE_T[kind], end = span[5], a = span[i], b = span[i + 1];
   const t = a + (b - a) * u, out = {};
   let j = K.findIndex(k => k.t > t); if (j < 0) j = n;
@@ -122,17 +122,14 @@ export class Player {
   arms(p, shQ) {
     const slerp = (a, b, t) => a.clone().slerp(b, t), id = new Quaternion();
     for (const s of ['R', 'L']) {
-      const right = s === 'R', want = rgt(right ? p.hand : p.free), el = rgt(right ? p.elbow : p.freeEl);
-      const mid = () => this.pos('uarmR').add(this.pos('uarmL')).multiplyScalar(0.5);
+      const right = s === 'R', d1 = rgt(right ? p.ua : p.ul).normalize().multiplyScalar(this.len('uarm' + s, 'farm' + s)), d2 = rgt(right ? p.fa : p.fl).normalize().multiplyScalar(this.len('farm' + s, 'hand' + s));
+      // the shoulder follows the arm a little
       this.set('clav' + s, shQ);
-      if (right) { this.set('clavL', shQ); this.mid = mid(); }
-      const target = this.mid.clone().add(want);
-      // the shoulder follows the hand a little
-      const from = this.pos('uarm' + s).sub(this.pos('clav' + s)), to = target.clone().sub(this.pos('clav' + s)).normalize().multiplyScalar(from.length());
+      const from = this.pos('uarm' + s).sub(this.pos('clav' + s)), to = from.clone().add(d1).add(d2).normalize().multiplyScalar(from.length());
       this.set('clav' + s, new Quaternion().setFromUnitVectors(from.clone().normalize(), from.clone().lerp(to, 0.16).normalize()).multiply(shQ));
-      const l = this.limb('uarm' + s, 'farm' + s, 'hand' + s, target, el);
+      const l = { d1, d2, r1: this.rest['farm' + s].clone().sub(this.rest['uarm' + s]), r2: this.rest['hand' + s].clone().sub(this.rest['farm' + s]) };
       const hinge0 = new Vector3().crossVectors(l.r1, l.r2).normalize(), hinge = new Vector3().crossVectors(l.d1, l.d2);
-      if (hinge.length() < 1e-4) hinge.crossVectors(l.d1, l.side).negate(); hinge.normalize();
+      hinge.normalize();
       // the upper arm's turn builds up from the shoulder to the elbow, so the sleeve does not wring
       const full = turn(l.r1, hinge0, l.d1, hinge), swing = new Quaternion().setFromUnitVectors(l.r1.clone().applyQuaternion(shQ).normalize(), l.d1.clone().normalize()).multiply(shQ);
       this.set('uarm' + s, slerp(swing, full, 0.3)); this.set('utw' + s, slerp(swing, full, 0.75));
@@ -158,12 +155,28 @@ function makeRacket() {
   return g;
 }
 
-export async function createStage(canvas, url) {
+// Every quad of the body carries its own 0-1 corners, so the shader can draw the grid lines
+function gridMaterial() {
+  const m = new MeshStandardMaterial({ color: 0x4a3bab, roughness: 0.58, emissive: 0x120c38, vertexColors: true });
+  m.defines = { ...m.defines, USE_UV: '' };
+  m.onBeforeCompile = sh => {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+      vec2 gw = max(fwidth(vUv), vec2(1e-5)), gd = min(vUv, 1.0 - vUv) / gw;
+      float grid = (1.0 - smoothstep(0.25, 1.05, min(gd.x, gd.y))) * clamp(0.13 / max(gw.x, gw.y), 0.08, 1.0) * 0.72;
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.68, 1.0), grid);`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance = (totalEmissiveRadiance + vec3(0.20, 0.17, 0.36) * grid) * vColor.rgb;');
+  };
+  return m;
+}
+
+export async function createStage(canvas, url, look = 'clothes') {
+  const grid = look === 'grid';
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.outputColorSpace = SRGBColorSpace; renderer.toneMapping = ACESFilmicToneMapping; renderer.toneMappingExposure = 1.02;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap;
   const gltf = await new GLTFLoader().loadAsync(url);
   const scene = new Scene(), player = new Player(gltf), body = new Group();
+  if (grid) player.root.traverse(o => { if (o.isMesh && o.isSkinnedMesh) o.material = gridMaterial(); });
   body.add(player.root); scene.add(body);
   scene.add(new HemisphereLight(0xffffff, 0x5a78ad, 1.7));
   const sun = new DirectionalLight(0xfff4e4, 2.6); sun.position.set(-1.3, 5.0, 1.5); sun.target.position.set(0, 0.8, 0.2);
@@ -171,7 +184,7 @@ export async function createStage(canvas, url) {
   Object.assign(sun.shadow.camera, { left: -1.6, right: 1.6, top: 1.8, bottom: -1.4, near: 1, far: 9 }); scene.add(sun, sun.target);
   const rim = new DirectionalLight(0xbcd4ff, 1.4); rim.position.set(2, 2.5, -3); scene.add(rim);
   // table, net, ball, floor shadow
-  const set = new Group(), blue = new MeshStandardMaterial({ color: 0x0f3a80, roughness: 0.6 }), white = new MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), dark = new MeshStandardMaterial({ color: 0x0c1f42, roughness: 0.7 });
+  const set = new Group(), blue = new MeshStandardMaterial({ color: grid ? 0x141a2c : 0x0f3a80, roughness: 0.6 }), white = grid ? new MeshStandardMaterial({ color: 0x9a7bff, emissive: 0x6a48e8, roughness: 0.6 }) : new MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 }), dark = new MeshStandardMaterial({ color: 0x0c1f42, roughness: 0.7 });
   const box = (w, h, d, m, x, y, z) => { const b = new Mesh(new BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.receiveShadow = true; set.add(b); return b; };
   const Z = 0.98, X = -0.25;
   box(1.50, 0.029, 2.715, blue, X, 0.745, Z + 1.37);
@@ -181,8 +194,14 @@ export async function createStage(canvas, url) {
   for (const s of [-1, 1]) for (const z of [0.4, 2.3]) box(0.05, 0.73, 0.05, dark, X + s * 0.6, 0.365, Z + z);
   const net = new Mesh(new PlaneGeometry(1.83, 0.15), new MeshStandardMaterial({ color: 0xdfe8f7, transparent: true, opacity: 0.45, side: DoubleSide })); net.position.set(X, 0.835, Z + 1.37); set.add(net);
   box(1.83, 0.012, 0.006, white, X, 0.912, Z + 1.37);
+  if (grid) {
+    const pts = [], n = 9, st = 0.6;
+    for (let i = -n; i <= n; i++) pts.push(i * st, 0, -n * st, i * st, 0, n * st, -n * st, 0, i * st, n * st, 0, i * st);
+    const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pts, 3));
+    const lines = new LineSegments(g, new LineBasicMaterial({ color: 0x5b4bd0, transparent: true, opacity: 0.32 })); lines.position.y = -0.002; set.add(lines);
+  }
   const floor = new Mesh(new PlaneGeometry(9, 9), new ShadowMaterial({ opacity: 0.3 })); floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
-  const ball = new Mesh(new SphereGeometry(0.021, 20, 14), new MeshStandardMaterial({ color: 0xff8a1f, roughness: 0.5 })); ball.castShadow = true;
+  const ball = new Mesh(new SphereGeometry(0.021, 20, 14), new MeshStandardMaterial({ color: grid ? 0xffffff : 0xff8a1f, roughness: 0.5 })); ball.castShadow = true;
   scene.add(set, floor, ball);
   const persp = new PerspectiveCamera(24, 1, 0.1, 30), ortho = new OrthographicCamera(-1, 1, 1, -1, 0.1, 30);
   let W = 0, H = 0, D = 0;
@@ -204,7 +223,8 @@ export async function createStage(canvas, url) {
       renderer.render(scene, persp);
       const kn = player.b.shinR.getWorldPosition(new Vector3()).project(persp);
       const el = player.b.farmR.getWorldPosition(new Vector3()).project(persp);
-      return { canvas, elbow: [(el.x + 1) / 2 * w, (1 - el.y) / 2 * h], elbowDeg: player.elbow(), knee: [(kn.x + 1) / 2 * w, (1 - kn.y) / 2 * h] };
+      const pt = n => { const q = player.b[n].getWorldPosition(new Vector3()).project(persp); return [(q.x + 1) / 2 * w, (1 - q.y) / 2 * h]; };
+      return { canvas, arm: ['uarmR', 'farmR', 'handR'].map(pt), body: pt('chest'), elbow: [(el.x + 1) / 2 * w, (1 - el.y) / 2 * h], elbowDeg: player.elbow(), knee: [(kn.x + 1) / 2 * w, (1 - kn.y) / 2 * h] };
     },
     // The body alone, flat side view, for laying over a player's photo.
     // Returns the picture with the back foot's position and the body's size in it.

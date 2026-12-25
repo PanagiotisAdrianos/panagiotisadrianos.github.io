@@ -3,284 +3,167 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- only the model and its library may be fetched; blocks MediaPipe usage logging -->
+<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data: https://cdn.jsdelivr.net https://storage.googleapis.com">
 <title>Ανάλυση τεχνικής</title>
-<meta name="theme-color" content="#0a1630">
+<meta name="theme-color" content="#1b4f9f">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Τεχνική">
-<style>
-:root{color-scheme:dark;--bg:#081226;--glass:rgba(255,255,255,.07);--glass2:rgba(255,255,255,.12);--edge:rgba(255,255,255,.12);--ink:#eef3fb;--mute:#9fb0cc;--blue:#3b7bff;--ball:#ff8a1f;--ok:#34d399;--bad:#ff5a47;--warn:#fbbf24}
-*{box-sizing:border-box;min-width:0}
-html,body{margin:0;min-height:100%}
-body{background:radial-gradient(120% 60% at 80% -10%,#1d4fb8 0%,transparent 60%),radial-gradient(90% 50% at -10% 10%,#13306e 0%,transparent 60%),var(--bg);background-attachment:fixed;color:var(--ink);font:16px/1.5 -apple-system,"SF Pro Text",system-ui,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
-h1{font-size:30px;line-height:1.1;margin:0;font-weight:800;letter-spacing:-.01em}
-h2{font-size:21px;line-height:1.2;margin:0 0 10px;font-weight:750}
-h3{font-size:17px;margin:0 0 4px;font-weight:700}
-p{margin:0 0 10px}
-button,input,select{font:inherit;color:inherit}
-button{cursor:pointer;min-height:46px;border-radius:14px;border:0;padding:0 18px;font-weight:700;background:var(--glass2);color:var(--ink)}
-button:active{transform:scale(.98)}
-button:focus-visible,input:focus-visible,label.pick:focus-within{outline:3px solid var(--ball);outline-offset:2px}
-.pri{background:linear-gradient(180deg,#ffa043,#ff7a0a);color:#1d0f00;box-shadow:0 8px 24px -10px #ff8a1f}
-.quiet{background:none;border:1.5px solid var(--edge)}
-input{min-height:48px;font-size:16px;border-radius:14px;border:1.5px solid var(--edge);background:rgba(0,0,0,.25);padding:0 14px;width:100%}
-label{display:block;font-weight:700;margin:16px 0 8px;font-size:15px;color:var(--mute)}
-.mute{color:var(--mute);font-size:15px}
-.wrap{max-width:720px;margin:auto;padding:0 max(16px,env(safe-area-inset-left)) calc(110px + env(safe-area-inset-bottom))}
-.card{background:var(--glass);border:1px solid var(--edge);border-radius:22px;padding:18px;margin-bottom:14px;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
-.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.grow{flex:1}
-[hidden]{display:none!important}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-
-<style>
-header{position:sticky;top:0;z-index:5;padding:calc(10px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-left)) 10px;background:rgba(8,18,38,.72);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid var(--edge)}
-header .in{max-width:720px;margin:auto;display:flex;align-items:center;gap:10px;min-height:46px}
-header #back{min-width:46px;padding:0;font-size:24px}
-header #title{font-size:20px}
-</style>
-<header>
-<div class="in">
-<button id="back" aria-label="Πίσω" hidden>‹</button>
+<header><div class="col">
+<button id="back" aria-label="Πίσω" hidden><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button>
 <h1 id="title" class="grow">Ανάλυση τεχνικής</h1>
-</div>
-</header>
-
-<style>
-.ring{position:relative;flex:none}
-.ring svg{display:block;transform:rotate(-90deg)}
-.ring b{position:absolute;inset:0;display:grid;place-items:center;font-weight:800}
-.hero{display:flex;gap:16px;align-items:center;margin-top:16px}
-.hero .ill{flex:none;width:96px;height:96px}
-.pl{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:14px;min-height:76px;border-radius:20px;background:var(--glass);border:1px solid var(--edge);margin-bottom:10px}
-.pl .av{flex:none;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:linear-gradient(135deg,#3b7bff,#1747a6)}
-.pl b{display:block;font-size:17px}
-.pl .tr{font-size:13px;font-weight:700}
-.pl .ring b{display:grid;font-size:15px}
-.up{color:var(--ok)}.down{color:var(--bad)}
-.empty{text-align:center;padding:28px 18px}
-</style>
-<main class="wrap">
+</div></header>
+<main>
 
 <section id="home">
-<div class="card hero">
-<svg class="ill" viewBox="0 0 96 96" aria-hidden="true"><defs><linearGradient id="tb" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#3b7bff"/><stop offset="1" stop-color="#1747a6"/></linearGradient></defs><rect x="6" y="58" width="84" height="8" rx="3" fill="url(#tb)"/><rect x="46" y="46" width="3" height="13" fill="#cfd9ee"/><rect x="16" y="66" width="4" height="24" fill="#5b6c8f"/><rect x="76" y="66" width="4" height="24" fill="#5b6c8f"/><g transform="rotate(-30 30 34)"><rect x="26" y="40" width="8" height="22" rx="3" fill="#a06a3a"/><circle cx="30" cy="28" r="15" fill="#e2342a"/></g><circle cx="66" cy="26" r="6" fill="#ff8a1f"/></svg>
-<div class="grow">
-<h2 style="margin-bottom:4px">Ανάλυση forehand</h2>
-<p class="mute" style="margin:0 0 12px">Βίντεο από το πλάι, 15–30 δευτερόλεπτα. Αναλύεται στο κινητό.</p>
-<button class="pri" id="newAnalysis">Νέα ανάλυση</button>
-</div>
-</div>
-<h2 style="margin:22px 4px 10px">Παίκτες</h2>
+<div class="table"><div class="col">
+<button id="heroCv" aria-label="Δες τη σωστή κίνηση"><canvas></canvas></button>
+<button class="pri wide" id="newAnalysis">Νέα ανάλυση</button>
+</div></div>
+<div class="col sec">
+<h2>Παίκτες</h2>
 <div id="players"></div>
-<div class="card empty" id="homeEmpty" hidden>
-<h3>Δεν υπάρχουν παίκτες ακόμα</h3>
-<p class="mute" style="margin:0">Με την πρώτη ανάλυση φτιάχνεις και τον παίκτη. Το βίντεο δεν ανεβαίνει πουθενά.</p>
+<div id="homeEmpty" hidden>
+<p>Τράβα έναν παίκτη από το πλάι και πάτησε «Νέα ανάλυση». Θα δεις τι κάνει λάθος στο forehand και πώς είναι η σωστή κίνηση στο δικό του σώμα.</p>
+<p class="mute" style="margin:0">Το βίντεο αναλύεται στο κινητό και δεν ανεβαίνει πουθενά.</p>
+</div>
 </div>
 </section>
 
-<style>
-.steps{display:flex;gap:6px;margin:16px 0 14px}
-.steps span{flex:1;height:5px;border-radius:9px;background:var(--glass2)}
-.steps span.on{background:var(--ball)}
-.chips{display:flex;gap:8px;flex-wrap:wrap}
-.chips button{min-height:44px;padding:0 16px;border-radius:999px;background:var(--glass);border:1.5px solid var(--edge);font-weight:650}
-.chips button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
-.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:rgba(0,0,0,.28);border-radius:14px;padding:4px;gap:4px}
-.seg button{min-height:40px;border-radius:10px;background:none;font-weight:650;color:var(--mute);padding:0 8px}
-.seg button[aria-pressed=true]{background:var(--glass2);color:var(--ink)}
-label.pick{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;min-height:96px;border:2px dashed rgba(255,255,255,.22);border-radius:18px;margin:0;color:var(--ink);font-size:17px;cursor:pointer;background:rgba(0,0,0,.18);padding:0 16px;text-align:center}
-input[type=range]{padding:0;border:0;background:none;accent-color:var(--ball)}
-label.pick input{position:absolute;opacity:0;width:1px;height:1px}
-.tips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
-.tips div{background:rgba(0,0,0,.2);border-radius:14px;padding:10px 12px;font-size:14px;color:var(--mute)}
-.tips b{display:block;font-size:15px;color:var(--ink)}
-#pick{border-radius:18px;overflow:hidden;background:#000;touch-action:manipulation;margin-top:10px;text-align:center}
-#pick canvas{display:inline-block;max-width:100%;max-height:62vh;width:auto;height:auto}
-.run{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:10px 0}
-.run .ring b{font-size:30px}
-</style>
 <section id="new" hidden>
-<div class="steps" aria-hidden="true"><span id="st1"></span><span id="st2"></span><span id="st3"></span><span id="st4"></span></div>
-<div class="card" id="setupCard">
-<h2>Παίκτης</h2>
+<div class="col sec" id="setupCard">
+<h2>Ποιος παίζει;</h2>
 <div class="chips" id="playerChips"></div>
 <div id="newPlayerBox" hidden><label for="playerName">Όνομα νέου παίκτη</label><input id="playerName" autocomplete="off" placeholder="π.χ. Γιώργος"></div>
-<label>Χέρι ρακέτας</label>
+<div class="lab">Χέρι ρακέτας</div>
 <div class="seg" id="handSeg"><button data-v="right" aria-pressed="true">Δεξί</button><button data-v="left" aria-pressed="false">Αριστερό</button></div>
-<label>Βίντεο</label>
-<label class="pick" id="pickLabel"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="M16 10l5-3v10l-5-3"/></svg><span id="pickText">Τράβηξε ή διάλεξε βίντεο</span><input id="file" type="file" accept="video/*"></label>
-<p class="mute" id="setupNote" style="margin:10px 0 0;color:var(--warn)" hidden></p>
-<div class="tips">
-<div><b>Από το πλάι</b>Κάμερα στο ύψος της μέσης</div>
-<div><b>Όλο το σώμα</b>Από τα πόδια ως τη ρακέτα</div>
-<div><b>Σταθερό κινητό</b>Τρίποδο ή ακουμπισμένο</div>
-<div><b>15–30 s</b>Μόνο forehand</div>
+<div style="height:22px"></div>
+<label class="pick" id="pickLabel"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="2" y="6" width="14" height="12" rx="2"/><path d="M16 10l6-3v10l-6-3"/></svg><span id="pickText">Τράβηξε ή διάλεξε βίντεο</span><input id="file" type="file" accept="video/*"></label>
+<p class="note" id="setupNote" style="margin-top:12px" hidden></p>
+<ul class="tips">
+<li><b>Από το πλάι,</b> με το κινητό σταθερό στο ύψος της μέσης.</li>
+<li><b>Όλο το σώμα</b> στο κάδρο, από τα πόδια ως τη ρακέτα.</li>
+<li><b>Μόνο forehand,</b> 15 ως 30 δευτερόλεπτα φτάνουν.</li>
+</ul>
 </div>
-</div>
-<div class="card" id="pickCard" hidden>
-<h2>Πάτησε πάνω στον παίκτη</h2>
-<p class="mute" id="pickNote">Ψάχνω άτομα στο πρώτο καρέ…</p>
+<div class="col sec" id="pickCard" hidden>
+<h2>Ποιον να αναλύσω;</h2>
+<p class="mute" id="pickNote"></p>
+<div class="stage"><canvas id="pickCanvas"></canvas></div>
 <div id="partBox" hidden>
-<label style="margin-top:0">Ποιο κομμάτι να αναλύσω</label>
+<div class="lab">Πόσο από το βίντεο</div>
 <div class="seg" id="partSeg"><button data-v="15">15″</button><button data-v="30">30″</button><button data-v="60">1′</button><button data-v="0">Όλο</button></div>
-<input type="range" id="partFrom" min="0" step="1" value="0" aria-label="Αρχή του κομματιού">
-<p class="mute" id="partText" style="margin:0 0 12px"></p>
+<label for="partFrom" id="partText"></label>
+<input type="range" id="partFrom" min="0" step="1" value="0">
 </div>
-<div id="pick"><canvas id="pickCanvas"></canvas></div>
+<button class="pri wide stick" id="startRun" disabled>Ξεκίνα ανάλυση</button>
 </div>
-<div class="card" id="runCard" hidden>
-<div class="run">
-<div class="ring" id="runRing"></div>
-<h2 id="runTitle" style="margin:0">Ανάλυση…</h2>
-<p class="mute" id="runNote" style="margin:0">Φόρτωση μοντέλου</p>
-<p class="mute" style="font-size:13px;margin:0">Κράτα την εφαρμογή ανοιχτή μέχρι να τελειώσει.</p>
-<button class="quiet" id="cancel">Ακύρωση</button>
-</div>
+<div class="col sec" id="runCard" hidden>
+<h2 id="runTitle">Ανάλυση…</h2>
+<div class="stage" id="runStage"><canvas id="runView"></canvas></div>
+<div class="prog" id="runProg"><i></i></div>
+<p id="runNote" style="font-weight:650"></p>
+<p class="mute" id="runKeep">Κράτα την εφαρμογή ανοιχτή μέχρι να τελειώσει.</p>
+<button id="cancel">Ακύρωση</button>
 </div>
 </section>
 
-<style>
-.score{display:flex;align-items:center;gap:16px}
-.score .ring b{font-size:24px}
-.issue{border-radius:18px;padding:14px;margin-top:10px;background:rgba(0,0,0,.22);border-left:4px solid var(--bad)}
-.issue.mid{border-left-color:var(--warn)}
-.issue .row{justify-content:space-between;flex-wrap:nowrap;align-items:flex-start}
-.issue .pct{font-weight:800;font-size:18px;color:var(--bad)}
-.issue.mid .pct{color:var(--warn)}
-.bar{height:8px;border-radius:9px;background:var(--glass2);overflow:hidden;margin:8px 0}
-.bar i{display:block;height:100%;background:var(--bad)}
-.issue.mid .bar i{background:var(--warn)}
-.fb{display:flex;gap:8px;margin-top:4px}
-.fb button{min-height:38px;padding:0 12px;font-size:14px;border-radius:12px}
-.fb button[aria-pressed=true]{background:var(--blue);color:#fff}
-details summary{cursor:pointer;font-weight:700;min-height:46px;display:flex;align-items:center;color:var(--mute)}
-.phases{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;padding:2px 0 6px}
-.phases::-webkit-scrollbar{display:none}
-.phases figure{margin:0;flex:0 0 min(72vw,300px);scroll-snap-align:center}
-.phases canvas{width:100%;height:auto;border-radius:16px;display:block;background:#000}
-.phases figcaption{font-size:14px;padding:8px 2px 0}
-.phases figcaption b{display:block;font-size:16px;margin-bottom:2px}
-.chk{display:block;color:var(--ok)}
-.chk.x{color:var(--bad)}
-.chk.q{color:var(--mute)}
-.nav{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
-.nav button{min-width:46px;padding:0;font-size:20px}
-.dots{display:flex;gap:6px}
-.dots i{width:8px;height:8px;border-radius:50%;background:var(--glass2)}
-.dots i.on{background:var(--ball)}
-.strokes{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}
-.strokes::-webkit-scrollbar{display:none}
-.strokes button{flex:none;min-height:42px;padding:0 12px;font-size:14px;border-radius:12px;background:rgba(0,0,0,.25);border:1.5px solid transparent}
-.strokes button.x{border-color:rgba(255,90,71,.6)}
-.strokes button.on{background:var(--blue);border-color:var(--blue);color:#fff}
-.player{position:relative;border-radius:16px;overflow:hidden;background:#000}
-.player video{display:block;width:100%;height:auto;max-height:70vh}
-.player canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-</style>
 <section id="report" hidden>
-<div class="card score">
-<div class="ring" id="repRing"></div>
-<div class="grow"><h2 id="repTitle" style="margin:0 0 2px"></h2><p class="mute" id="repSub" style="margin:0"></p></div>
-</div>
-<div class="card" id="viewWarn" hidden>
-<h2>Διαγώνια λήψη</h2>
-<p class="mute" style="margin:0">Η κάμερα μάλλον δεν ήταν στο πλάι του παίκτη, οπότε οι γωνίες είναι κατά προσέγγιση. Για ακριβείς μετρήσεις βάλε το κινητό κάθετα στην κατεύθυνση που παίζει.</p>
-</div>
-<div class="card">
+<div class="table"><div class="col">
+<div class="rep"><div class="board" id="repBoard"></div><div class="grow"><h2 id="repTitle" style="margin:0 0 4px"></h2><p class="mute" id="repSub" style="margin:0"></p></div></div>
+<button class="wide" id="shareBtn" style="margin-top:16px;background:#fff">Στείλε το αποτέλεσμα</button>
+</div></div>
+<div class="col sec" id="viewWarn" hidden><p class="note"><b>Διαγώνια λήψη.</b> Η κάμερα μάλλον δεν ήταν στο πλάι, οπότε οι γωνίες είναι κατά προσέγγιση. Βάλε το κινητό κάθετα στην κατεύθυνση που παίζει.</p></div>
+<div class="col sec">
 <h2>Τι να δουλέψει</h2>
 <div id="issues"></div>
 </div>
-<div class="card">
-<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Φάσεις</h2><span class="mute" id="strokeNote"></span></div>
-<div class="seg" id="viewSeg" style="margin-bottom:12px"><button data-v="0" aria-pressed="true">Μετρήσεις</button><button data-v="1" aria-pressed="false">Σωστή κίνηση</button></div>
+<div class="col sec">
+<h2>Η κίνηση σε 5 φάσεις</h2>
+<div class="seg" id="viewSeg"><button data-v="0" aria-pressed="true">Τι έκανε</button><button data-v="1" aria-pressed="false">Το σωστό</button></div>
 <div class="phases" id="phases"></div>
-<div class="nav"><button id="prevPh" aria-label="Προηγούμενη φάση">‹</button><div class="dots" id="dots"></div><button id="nextPh" aria-label="Επόμενη φάση">›</button></div>
-<p class="mute" id="legend" style="font-size:13px;margin:10px 0 14px"></p>
-<label style="margin-top:0">Άλλο forehand του βίντεο</label>
+<div class="nav"><button id="prevPh" aria-label="Προηγούμενη φάση"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M15 4l-8 8 8 8"/></svg></button><div class="dots" id="dots"></div><button id="nextPh" aria-label="Επόμενη φάση"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M9 4l8 8-8 8"/></svg></button></div>
+<p class="mute small" id="legend"></p>
+<div class="lab">Διάλεξε forehand</div>
 <div class="strokes" id="strokes"></div>
 </div>
-<div class="card" id="playCard">
-<div class="row" style="justify-content:space-between;margin-bottom:10px"><h2 style="margin:0">Αργή κίνηση</h2>
-<div class="seg" id="spdSeg"><button data-v="0.25" aria-pressed="false">¼×</button><button data-v="0.5" aria-pressed="true">½×</button><button data-v="1" aria-pressed="false">1×</button></div></div>
+<div class="col sec" id="playCard">
+<h2>Αργή κίνηση</h2>
+<div class="seg" id="spdSeg"><button data-v="0.25" aria-pressed="false">¼×</button><button data-v="0.5" aria-pressed="true">½×</button><button data-v="1" aria-pressed="false">1×</button></div>
 <div class="player" id="playerBox"><video id="vid" playsinline muted controls></video><canvas id="live"></canvas></div>
-<p class="mute" id="noVideo" hidden style="margin:0">Το βίντεο δεν αποθηκεύεται, οπότε η αργή κίνηση υπάρχει μόνο αμέσως μετά την ανάλυση.</p>
+<p class="mute" id="noVideo" hidden style="margin:0">Το βίντεο δεν αποθηκεύεται. Η αργή κίνηση υπάρχει μόνο αμέσως μετά την ανάλυση.</p>
 </div>
-<button class="quiet" id="delSession">Διαγραφή ανάλυσης</button>
+<div class="col sec"><button class="plain danger" id="delSession">Διαγραφή ανάλυσης</button></div>
 </section>
 
-<style>
-#chart{width:100%;height:200px;display:block}
-.leg{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--mute)}
-.leg i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
-.sess{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;margin-bottom:8px;min-height:64px;border-radius:16px;background:rgba(0,0,0,.22)}
-.sess b{font-size:18px}
-</style>
 <section id="playerView" hidden>
-<div class="card">
-<div class="row"><div class="grow"><h2 id="pvName" style="margin:0"></h2><p class="mute" id="pvSub" style="margin:0"></p></div><button class="pri" id="pvNew">Νέα ανάλυση</button></div>
-<svg id="chart" role="img" aria-label="Πρόοδος ανά ανάλυση" style="margin-top:12px"></svg>
-<div class="leg"><span><i style="background:var(--ball)"></i>Σκορ</span><span><i style="background:var(--blue)"></i>Γόνατο στην προετοιμασία (πιο ψηλά = πιο λυγισμένο)</span></div>
-</div>
-<div class="card"><h2>Αναλύσεις</h2><div id="sessions"></div></div>
-<button class="quiet" id="delPlayer">Διαγραφή παίκτη</button>
+<div class="table"><div class="col">
+<div class="rep"><div class="board" id="pvBoard"></div><div class="grow"><p id="pvTrend" style="margin:0;font-weight:700;font-size:19px"></p><p class="mute" id="pvSub" style="margin:0"></p></div></div>
+<button class="pri wide" id="pvNew" style="margin-top:16px">Νέα ανάλυση</button>
+</div></div>
+<div class="col sec" id="chartBox"><h2>Πρόοδος</h2><svg id="chart" role="img" aria-label="Σκορ ανά ανάλυση"></svg></div>
+<div class="col sec" id="chgBox"><h2>Τι άλλαξε από την προηγούμενη</h2><div id="changes"></div></div>
+<div class="col sec"><h2>Αναλύσεις</h2><div id="sessions"></div></div>
+<div class="col sec row" style="gap:24px"><button class="plain" id="renPlayer">Αλλαγή ονόματος</button><button class="plain danger" id="delPlayer">Διαγραφή παίκτη</button></div>
 </section>
 
-<style>
-.crit{display:grid;grid-template-columns:minmax(0,1fr) 84px 84px;gap:8px;align-items:center;border-top:1px solid var(--edge);padding:10px 0}
-.crit span{font-size:15px}
-.crit input{text-align:center;padding:0 6px}
-</style>
+<section id="tech" hidden>
+<div class="table" style="padding-bottom:0"><div class="col">
+<canvas id="techCv"></canvas>
+<div class="row" style="justify-content:center;padding-bottom:14px"><button id="techPlay" style="background:#fff;min-width:130px">Παύση</button></div>
+</div>
+<div class="scrub" id="techSeg"></div>
+</div>
+<div class="col sec">
+<h2 id="techName"></h2>
+<p id="techText"></p>
+<ul class="nums" id="techNums"></ul>
+<p class="mute small" style="margin-top:14px">Οι αριθμοί είναι τα κριτήρια που έχεις στις Ρυθμίσεις. Με αυτά βαθμολογείται κάθε βίντεο.</p>
+</div>
+</section>
+
 <section id="settings" hidden>
-<div class="card">
+<div class="col sec">
 <h2>Ανάλυση</h2>
-<label>Καρέ ανά δευτερόλεπτο</label>
-<div class="seg" id="fpsSeg"><button data-v="30">30 ακριβέστερη</button><button data-v="20">20</button><button data-v="15">15 γρηγορότερη</button></div>
-<label>Μοντέλο</label>
+<div class="lab">Καρέ ανά δευτερόλεπτο</div>
+<div class="seg" id="fpsSeg"><button data-v="15">15</button><button data-v="20">20</button><button data-v="30">30</button></div>
+<p class="mute small" style="margin:8px 0 0">Τα 30 είναι πιο ακριβή, τα 15 τελειώνουν στον μισό χρόνο.</p>
+<div class="lab">Μοντέλο</div>
 <div class="seg" id="modelSeg"><button data-v="full">Κανονικό</button><button data-v="lite">Ελαφρύ</button></div>
-<p class="mute" style="font-size:13px;margin:8px 0 0">Ο έλεγχος για διαγώνια λήψη γίνεται μόνο με το Κανονικό.</p>
-<label>Πού είναι το τραπέζι στο βίντεο</label>
-<div class="seg" id="tableSeg"><button data-v="">Αυτόματα</button><button data-v="left">Αριστερά</button><button data-v="right">Δεξιά</button></div>
+<p class="mute small" style="margin:8px 0 0">Το ελαφρύ είναι για παλιά κινητά. Δεν ελέγχει αν η λήψη είναι διαγώνια.</p>
+<div class="lab">Πού είναι το τραπέζι στο βίντεο</div>
+<div class="seg" id="tableSeg"><button data-v="left">Αριστερά</button><button data-v="">Αυτόματα</button><button data-v="right">Δεξιά</button></div>
 </div>
-<div class="card">
-<h2>Κριτήρια</h2>
-<p class="mute">Οι γωνίες σε μοίρες (180° = τεντωμένο πόδι). Οι αποστάσεις σε μήκη κορμού, για να μη μετράει η απόσταση της κάμερας. Ισχύουν και για τις παλιές αναλύσεις.</p>
+<div class="col sec">
+<h2>Τα κριτήριά σου</h2>
+<p class="mute">Αν αλλάξεις έναν αριθμό, ξαναβαθμολογούνται και οι παλιές αναλύσεις.</p>
 <div id="critList"></div>
-<div class="row" style="margin-top:12px"><button class="pri" id="saveCrit">Αποθήκευση</button><button class="quiet" id="resetCrit">Αρχικές τιμές</button></div>
-<p class="mute" id="critSaved" style="margin:10px 0 0"></p>
+<div class="row" style="margin-top:16px"><button class="pri" id="saveCrit">Αποθήκευση</button><button id="resetCrit">Αρχικές τιμές</button></div>
+<p class="mute" id="critSaved" role="status" style="margin:10px 0 0"></p>
 </div>
-<div class="card">
+<div class="col sec">
 <h2>Δεδομένα</h2>
-<p class="mute">Η εξαγωγή κρατάει σκελετούς, αποτελέσματα και τα Συμφωνώ/Διαφωνώ σου, χωρίς φωτογραφίες.</p>
-<div class="row"><button id="exportBtn">Εξαγωγή δεδομένων</button><button class="quiet" id="wipeBtn">Διαγραφή όλων</button></div>
+<p class="mute">Όλα μένουν σε αυτό το κινητό. Η εξαγωγή βγάζει μετρήσεις και τα Συμφωνώ/Διαφωνώ σου, χωρίς φωτογραφίες.</p>
+<div class="row" style="gap:24px"><button id="exportBtn">Εξαγωγή δεδομένων</button><button class="plain danger" id="wipeBtn">Διαγραφή όλων</button></div>
 </div>
 </section>
 
-<style>
-#dlg{border:1px solid var(--edge);border-radius:22px;padding:20px;max-width:340px;background:#13203d;color:var(--ink)}
-#dlg::backdrop{background:rgba(0,0,0,.6)}
-</style>
-<dialog id="dlg"><p id="dlgText"></p><div class="row" style="justify-content:flex-end"><button class="quiet" id="dlgNo">Όχι</button><button class="pri" id="dlgYes">Ναι</button></div></dialog>
+<dialog id="dlg"><p id="dlgText"></p><input id="dlgInput" autocomplete="off" aria-labelledby="dlgText" hidden><div class="row" style="justify-content:flex-end"><button id="dlgNo">Άκυρο</button><button class="pri" id="dlgYes" style="min-height:48px">Ναι</button></div></dialog>
 </main>
 
-<style>
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:6;display:flex;justify-content:center;gap:4px;padding:8px max(16px,env(safe-area-inset-left)) calc(8px + env(safe-area-inset-bottom));background:rgba(8,18,38,.85);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:1px solid var(--edge)}
-.tabbar button{flex:1;max-width:160px;min-height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;background:none;color:var(--mute);font-size:12px;font-weight:650;padding:0}
-.tabbar button.on{color:var(--ball)}
-.tabbar .plus{color:#1d0f00;background:linear-gradient(180deg,#ffa043,#ff7a0a);border-radius:16px;max-width:104px}
-</style>
-<nav class="tabbar">
-<button id="tabHome" class="on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17.5" cy="9.5" r="2.5"/><path d="M16 14.2c2.9 0 5 2.3 5 5.3"/></svg>Παίκτες</button>
-<button id="tabNew" class="plus"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Ανάλυση</button>
-<button id="tabSettings"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h10M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Ρυθμίσεις</button>
-</nav>
-
+<nav class="tabbar"><div>
+<button id="tabHome" class="on"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17.5" cy="9.5" r="2.5"/><path d="M16 14.2c2.9 0 5 2.3 5 5.3"/></svg>Παίκτες</button>
+<button id="tabNew"><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="14" fill="#ff8a1f"/><path d="M14 7.5v13M7.5 14h13" stroke="#1c0e00" stroke-width="3"/></svg>Ανάλυση</button>
+<button id="tabTech"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12.5" cy="4" r="2.2"/><path d="M11.5 8.5l-2 6 4 3-1 4.500M9.500 14.500l-4 6M11.500 9l4 2.500 3-3.500"/><circle cx="20" cy="6.300" r="2.200" fill="currentColor"/></svg>Το σωστό</button>
+<button id="tabSettings"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M4 6h10M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>Ρυθμίσεις</button>
+</div></nav>
 <script type="module" src="app.js"></script>
 </body>
 </html>

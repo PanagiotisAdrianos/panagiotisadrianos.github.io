@@ -205,6 +205,15 @@ export function summarize(fh) {
   }).filter(x => x.share >= 0.3).sort((a, b) => b.share - a.share || a.rank - b.rank);
 }
 
+// Share of strokes that miss each criterion, for comparing two sessions
+export function missShares(result) {
+  const fh = result.strokes.filter(s => s.type === 'FH');
+  return Object.fromEntries(Object.keys(ISSUES).map(id => {
+    const cs = fh.map(s => s.checks.find(c => c.id === id)).filter(c => !c.unsure);
+    return [id, cs.length ? cs.filter(failed).length / cs.length : NaN];
+  }));
+}
+
 // One number per session for the history chart
 export function sessionStats(result) {
   const fh = result.strokes.filter(s => s.type === 'FH');
@@ -216,8 +225,17 @@ export function sessionStats(result) {
   };
 }
 
+// Joint angles of the correct forehand in each phase
+export const phaseTargets = C => ({
+  ready: { w: 0.5, knee: avg(C.readyKnee), tr: 22, ua: 30, fa: 70, ou: 40, of: 95 },
+  back: { w: 0.3, knee: avg(C.backKnee), tr: 28, ua: -40, fa: -30, ou: 70, of: 110 },
+  contact: { w: 0.5, knee: Math.min(C.contactKneeMax - 15, 130), tr: 22, ua: 70, fa: 85, ou: 40, of: 75 },
+  follow: { w: 0.68, knee: Math.min(C.followKneeMax - 15, 145), tr: 16, ua: 100, fa: 230, ou: 75, of: 85 },
+  recover: { w: 0.5, knee: avg(C.readyKnee), tr: 22, ua: 30, fa: 70, ou: 40, of: 95 },
+});
+
 // A corrected pose for drawing the green figure: the player's limb lengths and feet, target angles
-export function correctedPose(frame, stroke, phase, C, torso, fwd, hand) {
+export function correctedPose(frame, stroke, phase, C, torso, fwd, hand, tgt) {
   const backL = stroke.backSide === 'l';
   const BH = backL ? J.lh : J.rh, BK = backL ? J.lk : J.rk, BA = backL ? J.la : J.ra, FA = backL ? J.ra : J.la;
   const T = len(sub(frame[BK], frame[BH])), S = len(sub(frame[BA], frame[BK]));
@@ -225,13 +243,7 @@ export function correctedPose(frame, stroke, phase, C, torso, fwd, hand) {
   const backFoot = [frame[BA][0], ground];
   const stance = Math.max(0.45 * torso, Math.abs(frame[FA][0] - frame[BA][0]));
   const frontFoot = [backFoot[0] + fwd * stance, ground];
-  const target = {
-    ready: { w: 0.5, knee: avg(C.readyKnee), tr: 22, ua: 30, fa: 70, ou: 40, of: 95 },
-    back: { w: 0.3, knee: avg(C.backKnee), tr: 28, ua: -40, fa: -30, ou: 70, of: 110 },
-    contact: { w: 0.5, knee: Math.min(C.contactKneeMax - 15, 130), tr: 22, ua: 70, fa: 85, ou: 40, of: 75 },
-    follow: { w: 0.68, knee: Math.min(C.followKneeMax - 15, 145), tr: 16, ua: 100, fa: 230, ou: 75, of: 85 },
-    recover: { w: 0.5, knee: avg(C.readyKnee), tr: 22, ua: 30, fa: 70, ou: 40, of: 95 },
-  }[phase];
+  const target = tgt || phaseTargets(C)[phase];
   const d = Math.sqrt(T * T + S * S - 2 * T * S * Math.cos(target.knee * Math.PI / 180));
   const hx = backFoot[0] + target.w * (frontFoot[0] - backFoot[0]);
   const hy = backFoot[1] - Math.sqrt(Math.max(d * d - (hx - backFoot[0]) ** 2, 1));

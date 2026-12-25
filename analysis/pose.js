@@ -84,7 +84,7 @@ export async function detectPeople(v, t, variant) {
 // From second `from` to `to`. Follows the chosen player by staying with the pose closest to where they were.
 // The video is played (paused on each frame we need) rather than seeked: seeking makes the
 // decoder start again from the last keyframe every time, which is many times slower.
-export async function track(v, { fps, variant, start, from = 0, to = v.duration, onProgress, signal }) {
+export async function track(v, { fps, variant, start, from = 0, to = v.duration, onFrame, onProgress, signal }) {
   const pl = await landmarker(variant, 3);
   const c = frameCanvas(v), cx = c.getContext('2d');
   const n = Math.floor((to - from) * fps);
@@ -109,6 +109,7 @@ export async function track(v, { fps, variant, start, from = 0, to = v.duration,
     const jpg = tc.toDataURL('image/jpeg', 0.7);
     if (best && bd < c.width * 0.35) { got.push([t, best.map(q => [+q[0].toFixed(1), +q[1].toFixed(1), +q[2].toFixed(2)]), jpg, toWorld(r.worldLandmarks[bi])]); last = center(best); }
     else got.push([t, null, jpg, null]);
+    onFrame?.(c, best && bd < c.width * 0.35 ? best : null);
     const f = Math.min(1, (t - from) / (to - from)), el = (performance.now() - t0) / 1000;
     if (got.length % 5 === 0) onProgress?.(f, f > 0.02 ? el / f * (1 - f) : NaN);
   };

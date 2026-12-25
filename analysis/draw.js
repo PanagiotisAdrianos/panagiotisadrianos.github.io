@@ -1,4 +1,4 @@
-import { J, angle, correctedPose, failed } from './analysis.js';
+import { J, angle, correctedPose, failed, phaseTargets } from './analysis.js';
 
 const OK = '#22c55e', BAD = '#ef4444', YEL = '#facc15', WHITE = 'rgba(255,255,255,.85)';
 const BONES = [[11, 13], [13, 15], [12, 14], [14, 16], [11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
@@ -37,7 +37,7 @@ export function drawPhase(canvas, img, st, frame, stroke, phase, info) {
     line(cx, map(frame[BH]), map(frame[BK]), kc, 7);
     line(cx, map(frame[BK]), map(frame[BA]), kc, 7);
     const kp = map(frame[BK]);
-    cx.font = `bold ${Math.round(canvas.height / 22)}px Figtree, system-ui`;
+    cx.font = `bold ${Math.round(canvas.height / 22)}px 'Sofia Sans', system-ui`;
     cx.fillStyle = kc; cx.strokeStyle = 'rgba(0,0,0,.6)'; cx.lineWidth = 4;
     const txt = Math.round(angle(frame[BH], frame[BK], frame[BA])) + '°';
     const tx = kp[0] - info.fwd * canvas.height / 9 - (info.fwd > 0 ? 0 : 0);
@@ -58,15 +58,71 @@ export function drawPhase(canvas, img, st, frame, stroke, phase, info) {
     }
   } else {
     const g = correctedPose(frame, stroke, phase, info.C, info.torso, info.fwd, info.hand);
-    const G = OK, w = canvas.height / 70;
-    for (const [a, b, s] of [[g.sh, g.oel, .8], [g.oel, g.ohand, .7], [g.hip, g.frontKnee, 1], [g.frontKnee, g.frontFoot, .9],
-      [g.hip, g.sh, 1.4], [g.hip, g.backKnee, 1.1], [g.backKnee, g.backFoot, 1], [g.sh, g.el, .9], [g.el, g.hand, .8]]) line(cx, map(a), map(b), G, w * s);
-    cx.fillStyle = G; cx.beginPath(); cx.arc(...map(g.head), g.headR * k, 0, 7); cx.fill();
-    const bl = map([g.hand[0] + g.racketDir[0] * 0.25 * info.torso, g.hand[1] + g.racketDir[1] * 0.25 * info.torso]);
-    line(cx, map(g.hand), bl, '#7c5a3a', w * 0.6);
-    cx.fillStyle = '#dc2626'; cx.beginPath(); cx.arc(...bl, canvas.height / 40, 0, 7); cx.fill();
-    cx.fillStyle = '#fff';
-    for (const p of [g.hip, g.backKnee, g.frontKnee, g.sh, g.el, g.hand]) { cx.beginPath(); cx.arc(...map(p), w * 0.55, 0, 7); cx.fill(); }
+    drawFigure(cx, g, map, k, info.torso, OK, canvas.height / 70);
+  }
+}
+
+// The solid figure of the correct technique
+export function drawFigure(cx, g, map, k, torso, color, w) {
+  const far = [[g.sh, g.oel, .8], [g.oel, g.ohand, .7], [g.hip, g.frontKnee, 1], [g.frontKnee, g.frontFoot, .9]];
+  const near = [[g.hip, g.sh, 1.4], [g.hip, g.backKnee, 1.1], [g.backKnee, g.backFoot, 1], [g.sh, g.el, .9], [g.el, g.hand, .8]];
+  for (const [a, b, s] of [...far, ...near]) line(cx, map(a), map(b), color, w * s);
+  cx.fillStyle = color; cx.beginPath(); cx.arc(...map(g.head), g.headR * k, 0, 7); cx.fill();
+  const bl = map([g.hand[0] + g.racketDir[0] * 0.25 * torso, g.hand[1] + g.racketDir[1] * 0.25 * torso]);
+  line(cx, map(g.hand), bl, '#c98d52', w * 0.6);
+  cx.fillStyle = '#e02b24'; cx.beginPath(); cx.arc(...bl, w * 1.75, 0, 7); cx.fill();
+}
+
+// ---------- the reference forehand on the "Το σωστό" and home screens
+const ORDER = ['ready', 'back', 'contact', 'follow', 'recover'];
+const STEP = [0.55, 0.28, 0.34, 0.5, 0.45];           // seconds from each phase to the next
+const HOLD = 0.12;
+const MODEL = (() => {                                // average proportions, torso = 100
+  const f = Array.from({ length: 33 }, () => [0, 0, 1]);
+  f[J.lk] = [0, -80, 1]; f[J.lh] = [0, -160, 1]; f[J.la] = [0, 0, 1]; f[J.ra] = [85, 0, 1];
+  f[J.rs] = [0, -260, 1]; f[J.re] = [0, -200, 1]; f[J.rw] = [0, -148, 1];
+  return f;
+})();
+export const strokeLength = STEP.reduce((a, b) => a + b + HOLD, 0);
+export function phaseAt(t) {
+  t %= strokeLength;
+  for (let i = 0; i < 5; i++) { if (t < HOLD + STEP[i]) return { i, u: Math.max(0, t - HOLD) / STEP[i] }; t -= HOLD + STEP[i]; }
+  return { i: 0, u: 0 };
+}
+export const phaseTime = i => STEP.slice(0, i).reduce((a, b) => a + b + HOLD, 0);
+
+export function drawReference(canvas, t, C, showKnee) {
+  const W = canvas.clientWidth, H = canvas.clientHeight, d = devicePixelRatio;
+  if (!W) return;
+  if (canvas.width !== Math.round(W * d)) canvas.width = Math.round(W * d);
+  if (canvas.height !== Math.round(H * d)) canvas.height = Math.round(H * d);
+  const cx = canvas.getContext('2d');
+  cx.setTransform(d, 0, 0, d, 0, 0); cx.clearRect(0, 0, W, H);
+  const { i, u } = phaseAt(t), T = phaseTargets(C), a = T[ORDER[i]], b = T[ORDER[(i + 1) % 5]], e = u * u * (3 - 2 * u);
+  const tg = Object.fromEntries(Object.keys(a).map(k => [k, a[k] + (b[k] - a[k]) * e]));
+  const g = correctedPose(MODEL, { backSide: 'l' }, null, C, 100, 1, 'right', tg);
+  const k = H / 352, floor = H - 14, x0 = W * 0.3;
+  const map = p => [x0 + p[0] * k, floor + p[1] * k];
+  // table seen from the side: white edge, net
+  const tx = x0 + 165 * k, ty = floor - 122 * k;
+  cx.fillStyle = '#143c7c'; cx.fillRect(tx, ty, W - tx + 10, 9 * k); cx.fillRect(tx + 34 * k, ty, 7 * k, 122 * k);
+  line(cx, [tx, ty], [W + 10, ty], '#fff', 3.5);
+  const nx = Math.min(W - 14, tx + 150 * k);
+  line(cx, [nx, ty], [nx, ty - 26 * k], '#fff', 2);
+  line(cx, [0, floor + 6 * k], [W, floor + 6 * k], 'rgba(255,255,255,.35)', 2);
+  // the ball meets the racket at contact, then flies over the net
+  const tc = phaseTime(2) + HOLD / 2, dt = t % strokeLength - tc, gc = correctedPose(MODEL, { backSide: 'l' }, null, C, 100, 1, 'right', T.contact);
+  const hit = map([gc.hand[0] + gc.racketDir[0] * 25 + 12, gc.hand[1] + gc.racketDir[1] * 25]);
+  if (dt > -0.3 && dt < 0.55) {
+    const s = dt < 0 ? -dt / 0.3 : dt / 0.4, end = dt < 0 ? [tx + 60 * k, ty - 6 * k] : [W + 30, ty - 40 * k];
+    const x = hit[0] + (end[0] - hit[0]) * s, y = hit[1] + (end[1] - hit[1]) * s - Math.sin(Math.min(1, s) * Math.PI) * 26 * k;
+    cx.fillStyle = '#ff8a1f'; cx.beginPath(); cx.arc(x, y, 6.5 * k + 1, 0, 7); cx.fill();
+  }
+  drawFigure(cx, g, map, k, 100, '#fff', 11 * k);
+  if (showKnee) {
+    const kp = map(g.backKnee);
+    cx.font = `800 ${Math.round(30 * k + 4)}px "Sofia Sans XC", sans-serif`; cx.fillStyle = '#ffb469'; cx.textAlign = 'right';
+    cx.fillText(Math.round(tg.knee) + '°', kp[0] - 16 * k, kp[1] + 6);
   }
 }
 

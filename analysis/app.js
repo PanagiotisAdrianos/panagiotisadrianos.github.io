@@ -1,6 +1,6 @@
 import { analyze, DEFAULTS, ISSUES, sessionStats, missShares, failed } from './analysis.js';
 import { loadVideo, detectPeople, track, still } from './pose.js';
-import { drawPhase, drawSkeleton, drawLive, drawReference, phaseAt, phaseTime, strokeLength } from './draw.js';
+import { drawPhase, drawSkeleton, drawLive, drawReference, loadHuman, phaseAt, phaseTime, strokeLength } from './draw.js';
 import * as db from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -99,7 +99,7 @@ const GUIDE = [
   ['Τελείωμα', 'Ο αγκώνας κλείνει μετά την επαφή και το χέρι φτάνει στο μέτωπο. Δεν σηκώνεται όρθιος.', c => [['Γόνατα, το πολύ', `${c.followKneeMax}°`], ['Χέρι', 'στο μέτωπο']]],
   ['Επαναφορά', 'Γυρνά αμέσως χαμηλά, με τη ρακέτα μπροστά, έτοιμος για την επόμενη μπάλα.', c => [['Γόνατα', `${c.readyKnee[0]}–${c.readyKnee[1]}°`]]],
 ];
-let techT = 0, techOn = false, techShown = -1, techRaf = 0;
+let techView = 0, techT = 0, techOn = false, techShown = -1, techRaf = 0;
 $('techSeg').innerHTML = ['Αναμονή', 'Πίσω', 'Επαφή', 'Τελείωμα', 'Ξανά'].map((n, i) => `<button data-i="${i}">${n}</button>`).join('');
 function techPhase(i) {
   if (i === techShown) return;
@@ -117,13 +117,21 @@ function techPlay(on) {
     if ($('tech').hidden) { techOn = false; return; }
     if (techOn) techT += (now - last) / 1000 * 0.45;      // slow enough to follow
     last = now;
-    drawReference($('techCv'), techT, criteria, true);
+    drawReference($('techCv'), techT, criteria, true, techView);
     const { i, u } = phaseAt(techT); techPhase(u > 0.6 ? (i + 1) % 5 : i);
     if (techOn) techRaf = requestAnimationFrame(f);
   };
   techRaf = requestAnimationFrame(f);
 }
-function openTech() { stack = []; techShown = -1; techT = 0; show('tech', 'Το σωστό forehand'); techPlay(!still0); }
+function openTech() {
+  stack = []; techShown = -1; techT = 0; techView = 0; show('tech', 'Το σωστό forehand'); techPlay(!still0);
+  loadHuman().then(ok => { $('techHint').hidden = !ok; if (!techOn && !$('tech').hidden) techPlay(false); });
+}
+// drag sideways to walk around the player
+let grab = null;
+$('techCv').onpointerdown = e => { grab = [e.clientX, techView]; $('techCv').setPointerCapture(e.pointerId); };
+$('techCv').onpointermove = e => { if (!grab) return; techView = ((grab[1] + (e.clientX - grab[0]) * 0.6 + 540) % 360) - 180; if (!techOn) techPlay(false); };
+$('techCv').onpointerup = $('techCv').onpointercancel = () => { grab = null; };
 $('techPlay').onclick = () => techPlay(!techOn);
 $('techSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; techT = phaseTime(+b.dataset.i); techPlay(false); };
 
@@ -146,7 +154,7 @@ addEventListener('resize', () => { if (!$('home').hidden) playHero(); if (!$('te
 async function renderHome() {
   stack = [];
   show('home', 'Ανάλυση τεχνικής');
-  playHero();
+  playHero(); loadHuman().then(() => playHero());
   const players = await db.all('players');
   const sessions = await db.all('sessions');
   $('homeEmpty').hidden = players.length > 0;
@@ -365,7 +373,7 @@ function renderPhases() {
   if (!sel) { $('phases').innerHTML = ''; return; }
   document.querySelectorAll('#strokes button').forEach(b => b.classList.toggle('on', +b.dataset.p === sel.peak));
   $('legend').textContent = ghost
-    ? 'Πράσινο είναι η σωστή κίνηση στις αναλογίες του παίκτη, κόκκινο αυτό που έκανε.'
+    ? 'Ο άνθρωπος δείχνει τη σωστή κίνηση, στο μέγεθος του παίκτη. Οι κόκκινες γραμμές είναι αυτό που έκανε.'
     : 'Πράσινο σωστό, κόκκινο λάθος, γκρι δεν φαίνεται καθαρά και δεν μετράει. Η κίτρινη γραμμή είναι η μέση των ποδιών και η κουκκίδα οι ώμοι.';
   const stl = s.stills[sel.peak];
   $('phases').innerHTML = PHASES.map(([ph, name]) => {
@@ -373,9 +381,10 @@ function renderPhases() {
     return `<figure><canvas data-ph="${ph}"></canvas><figcaption><b>${name}</b>${cs.map(c => `<span class="chk ${c.unsure ? 'q' : c.ok ? '' : 'x'}">${c.unsure ? '?' : c.ok ? '✓' : '✗'} ${CHECK_TEXT[c.id][0]}: ${c.unsure ? 'δεν φαίνεται καθαρά' : CHECK_TEXT[c.id][1](c.v, c.ok)}</span>`).join('')}</figcaption></figure>`;
   }).join('');
   $('dots').innerHTML = PHASES.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('');
+  const human = ghost ? loadHuman() : null, around = Object.values(sel.phases).map(p => s.frames[p.frame]).filter(Boolean), stroke = sel;
   for (const cv of $('phases').querySelectorAll('canvas')) {
     const ph = cv.dataset.ph, img = new Image();
-    img.onload = () => drawPhase(cv, img, stl, s.frames[sel.phases[ph].frame], sel, ph, { ghost, C: r.criteria, torso: r.torso, fwd: r.fwd, hand: r.hand });
+    img.onload = async () => { await human; if (sel === stroke && cv.isConnected) drawPhase(cv, img, stl, s.frames[sel.phases[ph].frame], sel, ph, { ghost, C: r.criteria, torso: r.torso, fwd: r.fwd, hand: r.hand, around }); };
     img.src = stl.imgs[ph];
   }
 }

@@ -57,6 +57,7 @@ export function drawPhase(canvas, img, st, frame, stroke, phase, info) {
       cx.beginPath(); cx.arc(...w, canvas.height / 40, 0, 7); cx.stroke();
     }
   } else {
+    if (stage) { drawHumanOver(cx, stroke, phase, info, map, k, frame); return; }
     const g = correctedPose(frame, stroke, phase, info.C, info.torso, info.fwd, info.hand);
     drawFigure(cx, g, map, k, info.torso, OK, canvas.height / 70);
   }
@@ -91,7 +92,49 @@ export function phaseAt(t) {
 }
 export const phaseTime = i => STEP.slice(0, i).reduce((a, b) => a + b + HOLD, 0);
 
-export function drawReference(canvas, t, C, showKnee) {
+// The 3D player is loaded once, on first use. If the phone cannot show it, the line figure stays.
+let stage = null, stageJob = null;
+export function loadHuman() {
+  return stageJob ||= import('./human.js').then(m => m.createStage(document.createElement('canvas'), new URL('./player.glb', import.meta.url).href))
+    .then(s => (stage = s)).catch(e => { console.warn('3D player', e); stage = false; return false; });
+}
+
+export function drawReference(canvas, t, C, showKnee, view = 0) {
+  if (stage === false) return drawLines(canvas, t, C, showKnee);
+  const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(2, devicePixelRatio);
+  if (!w || !stage) return;
+  t %= strokeLength;
+  let i = 0, s = t;
+  while (i < 4 && s >= HOLD + STEP[i]) s -= HOLD + STEP[i++];
+  const r = stage.draw({ i, u: s / (HOLD + STEP[i]), targets: phaseTargets(C), w, h, dpr, view, dt: t - phaseTime(2) });
+  if (canvas.width !== r.canvas.width) canvas.width = r.canvas.width;
+  if (canvas.height !== r.canvas.height) canvas.height = r.canvas.height;
+  const cx = canvas.getContext('2d');
+  cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, canvas.width, canvas.height); cx.drawImage(r.canvas, 0, 0);
+  if (showKnee && Math.abs(view) < 35) {
+    const { i: a, u } = phaseAt(t), T = phaseTargets(C), k = T[ORDER[a]].knee + (T[ORDER[(a + 1) % 5]].knee - T[ORDER[a]].knee) * u;
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx.font = '800 30px "Sofia Sans XC", sans-serif'; cx.fillStyle = '#ffb469'; cx.textAlign = 'right';
+    cx.fillText(Math.round(k) + '°', r.knee[0] - 26, r.knee[1] + 10);
+  }
+}
+
+// The 3D player over a photo, standing on the player's back foot, at the player's size
+function drawHumanOver(cx, stroke, phase, info, map, k, frame) {
+  const L = stroke.backSide === 'l', BA = L ? J.la : J.ra;
+  const cut = stage.cutout({ phase, targets: phaseTargets(info.C), px: 1000, left: info.hand === 'left', facing: info.fwd });
+  const d = (f, a, b) => Math.hypot(f[a][0] - f[b][0], f[a][1] - f[b][1]);
+  // the longest view of each leg over the stroke, so a turned leg does not shrink the figure
+  const legs = Math.max(...info.around.map(f => Math.max(d(f, J.lh, J.lk) + d(f, J.lk, J.la), d(f, J.rh, J.rk) + d(f, J.rk, J.ra))));
+  const metre = (legs + info.torso) / (cut.limbs.thigh + cut.limbs.shin + cut.limbs.torso) * k, q = metre / cut.metre;
+  const [x, y] = map([frame[BA][0], Math.max(...info.around.map(f => Math.max(f[J.la][1], f[J.ra][1])))]);
+  // step back if the racket would leave the picture
+  const end = x + (cut.reach - cut.foot[0]) * q, W = cx.canvas.width, over = info.fwd > 0 ? Math.max(0, end - W + 6) : Math.min(0, end - 6);
+  cx.imageSmoothingQuality = 'high';
+  cx.drawImage(cut.canvas, x - over - cut.foot[0] * q, y - Math.max(cut.foot[1], cut.front[1]) * q, 1000 * q, 1000 * q);
+}
+
+function drawLines(canvas, t, C, showKnee) {
   const W = canvas.clientWidth, H = canvas.clientHeight, d = devicePixelRatio;
   if (!W) return;
   if (canvas.width !== Math.round(W * d)) canvas.width = Math.round(W * d);

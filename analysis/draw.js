@@ -1,4 +1,4 @@
-import { J, angle, correctedPose } from './analysis.js';
+import { J, angle, correctedPose, failed } from './analysis.js';
 
 const OK = '#22c55e', BAD = '#ef4444', YEL = '#facc15', WHITE = 'rgba(255,255,255,.85)';
 const BONES = [[11, 13], [13, 15], [12, 14], [14, 16], [11, 12], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
@@ -26,13 +26,13 @@ export function drawPhase(canvas, img, st, frame, stroke, phase, info) {
   cx.drawImage(img, 0, 0);
   if (info.ghost) { cx.fillStyle = 'rgba(10,15,30,.45)'; cx.fillRect(0, 0, canvas.width, canvas.height); }
   const checks = stroke.checks.filter(c => c.phase === phase || (phase === 'back' && c.id === 'footLift'));
-  const bad = id => checks.some(c => c.id === id && !c.ok);
+  const bad = id => checks.some(c => c.id === id && failed(c));
   drawSkeleton(cx, frame, map, info.ghost ? 'rgba(239,68,68,.8)' : WHITE, info.ghost ? 3 : 3);
 
   const L = stroke.backSide === 'l';
   const BH = L ? J.lh : J.rh, BK = L ? J.lk : J.rk, BA = L ? J.la : J.ra, FA = L ? J.ra : J.la;
   const kneeId = { ready: 'readyKnee', back: 'backKnee', contact: 'contactKnee', follow: 'followKnee', recover: 'recoverKnee' }[phase];
-  const kc = bad(kneeId) ? BAD : OK;
+  const kc = checks.some(c => c.id === kneeId && c.unsure) ? '#cbd5e1' : bad(kneeId) ? BAD : OK;
   if (!info.ghost) {
     line(cx, map(frame[BH]), map(frame[BK]), kc, 7);
     line(cx, map(frame[BK]), map(frame[BA]), kc, 7);

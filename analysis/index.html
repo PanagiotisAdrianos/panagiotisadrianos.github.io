@@ -96,6 +96,7 @@ header #title{font-size:20px}
 .seg button{min-height:40px;border-radius:10px;background:none;font-weight:650;color:var(--mute);padding:0 8px}
 .seg button[aria-pressed=true]{background:var(--glass2);color:var(--ink)}
 label.pick{position:relative;display:flex;align-items:center;justify-content:center;gap:10px;min-height:96px;border:2px dashed rgba(255,255,255,.22);border-radius:18px;margin:0;color:var(--ink);font-size:17px;cursor:pointer;background:rgba(0,0,0,.18);padding:0 16px;text-align:center}
+input[type=range]{padding:0;border:0;background:none;accent-color:var(--ball)}
 label.pick input{position:absolute;opacity:0;width:1px;height:1px}
 .tips{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
 .tips div{background:rgba(0,0,0,.2);border-radius:14px;padding:10px 12px;font-size:14px;color:var(--mute)}
@@ -126,6 +127,12 @@ label.pick input{position:absolute;opacity:0;width:1px;height:1px}
 <div class="card" id="pickCard" hidden>
 <h2>Πάτησε πάνω στον παίκτη</h2>
 <p class="mute" id="pickNote">Ψάχνω άτομα στο πρώτο καρέ…</p>
+<div id="partBox" hidden>
+<label style="margin-top:0">Ποιο κομμάτι να αναλύσω</label>
+<div class="seg" id="partSeg"><button data-v="15">15″</button><button data-v="30">30″</button><button data-v="60">1′</button><button data-v="0">Όλο</button></div>
+<input type="range" id="partFrom" min="0" step="1" value="0" aria-label="Αρχή του κομματιού">
+<p class="mute" id="partText" style="margin:0 0 12px"></p>
+</div>
 <div id="pick"><canvas id="pickCanvas"></canvas></div>
 </div>
 <div class="card" id="runCard" hidden>
@@ -162,6 +169,7 @@ details summary{cursor:pointer;font-weight:700;min-height:46px;display:flex;alig
 .phases figcaption b{display:block;font-size:16px;margin-bottom:2px}
 .chk{display:block;color:var(--ok)}
 .chk.x{color:var(--bad)}
+.chk.q{color:var(--mute)}
 .nav{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
 .nav button{min-width:46px;padding:0;font-size:20px}
 .dots{display:flex;gap:6px}
@@ -180,6 +188,10 @@ details summary{cursor:pointer;font-weight:700;min-height:46px;display:flex;alig
 <div class="card score">
 <div class="ring" id="repRing"></div>
 <div class="grow"><h2 id="repTitle" style="margin:0 0 2px"></h2><p class="mute" id="repSub" style="margin:0"></p></div>
+</div>
+<div class="card" id="viewWarn" hidden>
+<h2>Διαγώνια λήψη</h2>
+<p class="mute" style="margin:0">Η κάμερα μάλλον δεν ήταν στο πλάι του παίκτη, οπότε οι γωνίες είναι κατά προσέγγιση. Για ακριβείς μετρήσεις βάλε το κινητό κάθετα στην κατεύθυνση που παίζει.</p>
 </div>
 <div class="card">
 <h2>Τι να δουλέψει</h2>
@@ -232,6 +244,7 @@ details summary{cursor:pointer;font-weight:700;min-height:46px;display:flex;alig
 <div class="seg" id="fpsSeg"><button data-v="30">30 ακριβέστερη</button><button data-v="20">20</button><button data-v="15">15 γρηγορότερη</button></div>
 <label>Μοντέλο</label>
 <div class="seg" id="modelSeg"><button data-v="full">Κανονικό</button><button data-v="lite">Ελαφρύ</button></div>
+<p class="mute" style="font-size:13px;margin:8px 0 0">Ο έλεγχος για διαγώνια λήψη γίνεται μόνο με το Κανονικό.</p>
 <label>Πού είναι το τραπέζι στο βίντεο</label>
 <div class="seg" id="tableSeg"><button data-v="">Αυτόματα</button><button data-v="left">Αριστερά</button><button data-v="right">Δεξιά</button></div>
 </div>

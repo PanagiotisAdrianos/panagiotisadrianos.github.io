@@ -55,7 +55,7 @@ export async function loadVideo(file) {
 
 export async function seek(v, t) {
   if (Math.abs(v.currentTime - t) < 1e-3) return;
-  await new Promise(res => { v.onseeked = res; v.currentTime = t; });
+  await Promise.race([new Promise(res => { v.onseeked = res; v.currentTime = t; }), new Promise(r => setTimeout(r, 3000))]);
   if (v.requestVideoFrameCallback) await Promise.race([new Promise(r => v.requestVideoFrameCallback(r)), new Promise(r => setTimeout(r, 60))]);
 }
 
@@ -68,6 +68,7 @@ export function frameCanvas(v, maxSide = 720) {
 }
 
 const toPx = (pose, c) => pose.map(q => [q.x * c.width, q.y * c.height, q.visibility ?? 1]);
+const toWorld = pose => pose.map(q => [+q.x.toFixed(3), +q.y.toFixed(3), +q.z.toFixed(3)]);
 const center = p => [(p[23][0] + p[24][0]) / 2, (p[23][1] + p[24][1]) / 2];
 
 // All people in one frame, for the "tap the player" step
@@ -80,14 +81,14 @@ export async function detectPeople(v, t, variant) {
   return { canvas: c, people: r.landmarks.map(p => toPx(p, c)) };
 }
 
-// Whole video. Follows the chosen player by staying with the pose closest to where they were.
+// From second `from` to `to`. Follows the chosen player by staying with the pose closest to where they were.
 // The video is played (paused on each frame we need) rather than seeked: seeking makes the
 // decoder start again from the last keyframe every time, which is many times slower.
-export async function track(v, { fps, variant, start, onProgress, signal }) {
+export async function track(v, { fps, variant, start, from = 0, to = v.duration, onProgress, signal }) {
   const pl = await landmarker(variant, 3);
   const c = frameCanvas(v), cx = c.getContext('2d');
-  const n = Math.floor(v.duration * fps);
-  const got = [];          // [mediaTime, pose | null, small jpeg]
+  const n = Math.floor((to - from) * fps);
+  const got = [];          // [mediaTime, pose | null, small jpeg, 3D pose | null]
   const tk = Math.min(1, 560 / c.height), tc = document.createElement('canvas');
   tc.width = Math.round(c.width * tk); tc.height = Math.round(c.height * tk);
   const tcx = tc.getContext('2d');
@@ -97,63 +98,80 @@ export async function track(v, { fps, variant, start, onProgress, signal }) {
 
   const process = t => {
     cx.drawImage(v, 0, 0, c.width, c.height);
-    const people = pl.detectForVideo(c, tick(base + t * 1000)).landmarks.map(p => toPx(p, c));
-    let best = null, bd = Infinity;
-    for (const p of people) {
+    const r = pl.detectForVideo(c, tick(base + (t - from) * 1000));
+    const people = r.landmarks.map(p => toPx(p, c));
+    let best = null, bi = -1, bd = Infinity;
+    for (const [i, p] of people.entries()) {
       const d = Math.hypot(center(p)[0] - last[0], center(p)[1] - last[1]);
-      if (d < bd) { bd = d; best = p; }
+      if (d < bd) { bd = d; best = p; bi = i; }
     }
     tcx.drawImage(c, 0, 0, tc.width, tc.height);
     const jpg = tc.toDataURL('image/jpeg', 0.7);
-    if (best && bd < c.width * 0.35) { got.push([t, best.map(q => [+q[0].toFixed(1), +q[1].toFixed(1), +q[2].toFixed(2)]), jpg]); last = center(best); }
-    else got.push([t, null, jpg]);
-    const f = Math.min(1, t / v.duration), el = (performance.now() - t0) / 1000;
+    if (best && bd < c.width * 0.35) { got.push([t, best.map(q => [+q[0].toFixed(1), +q[1].toFixed(1), +q[2].toFixed(2)]), jpg, toWorld(r.worldLandmarks[bi])]); last = center(best); }
+    else got.push([t, null, jpg, null]);
+    const f = Math.min(1, (t - from) / (to - from)), el = (performance.now() - t0) / 1000;
     if (got.length % 5 === 0) onProgress?.(f, f > 0.02 ? el / f * (1 - f) : NaN);
   };
 
+  let next = from;
+  const passed = t => { while (next <= t + 0.5 / fps) next += 1 / fps; };
   if (v.requestVideoFrameCallback) {
-    await seek(v, 0);
+    await seek(v, from);
     await new Promise((resolve, reject) => {
-      let next = 0, done = false;
-      const finish = () => { if (!done) { done = true; resolve(); } };
-      v.onended = finish;
-      const cb = async (_now, meta) => {
+      let done = false, lastFrame = performance.now();
+      const stop = (fn, arg) => { if (done) return; done = true; clearInterval(dog); document.removeEventListener('visibilitychange', wake); v.onended = null; v.pause(); fn(arg); };
+      // pause() right after play() rejects with AbortError, which is harmless. Anything else
+      // (Low Power Mode blocks playback on iPhone) moves on to the seeking loop below.
+      const play = () => v.play().catch(e => { if (e.name !== 'AbortError') stop(resolve); });
+      const wake = () => { lastFrame = performance.now(); if (!document.hidden && !done) play(); };
+      const dog = setInterval(() => {
+        if (signal?.aborted) stop(reject, new Error('cancelled'));
+        else if (!document.hidden && performance.now() - lastFrame > 8000) stop(resolve);
+      }, 500);
+      document.addEventListener('visibilitychange', wake);
+      v.onended = () => { next = Infinity; stop(resolve); };
+      const cb = (_now, meta) => {
         if (done) return;
-        if (signal?.aborted) { v.pause(); done = true; reject(new Error('cancelled')); return; }
+        if (signal?.aborted) return stop(reject, new Error('cancelled'));
         const t = meta.mediaTime;
+        if (t >= to) { next = Infinity; return stop(resolve); }
         if (t + 0.5 / fps >= next) {
           v.pause();
-          try { process(t); } catch (e) { done = true; reject(e); return; }
-          while (next <= t + 0.5 / fps) next += 1 / fps;
-          if (t >= v.duration - 1 / fps) { finish(); return; }
+          try { process(t); } catch (e) { return stop(reject, e); }
+          passed(t);
+          if (next >= to - 0.5 / fps) return stop(resolve);
           v.requestVideoFrameCallback(cb);
-          v.play().catch(reject);
+          play();
         } else v.requestVideoFrameCallback(cb);
+        lastFrame = performance.now();
       };
       v.playbackRate = 1;
       v.requestVideoFrameCallback(cb);
-      v.play().catch(reject);
+      play();
     });
-    v.pause();
-  } else {
-    for (let i = 0; i < n; i++) {
-      if (signal?.aborted) throw new Error('cancelled');
-      await seek(v, i / fps);
-      process(i / fps);
-    }
+  }
+  // whatever playback did not cover, one seek per frame
+  while (next < to - 0.5 / fps) {
+    if (signal?.aborted) throw new Error('cancelled');
+    const t = next;
+    await seek(v, t);
+    process(t);
+    passed(t);
+    await new Promise(r => setTimeout(r));
   }
 
   // put the poses on an even time grid (i / fps), taking the nearest processed frame
-  const frames = [], thumbs = [];
+  const frames = [], thumbs = [], world = [];
   let j = 0;
   for (let i = 0; i < n; i++) {
-    const t = i / fps;
+    const t = from + i / fps;
     while (j < got.length - 1 && Math.abs(got[j + 1][0] - t) <= Math.abs(got[j][0] - t)) j++;
     const near = got.length && Math.abs(got[j][0] - t) < 1.5 / fps;
     frames.push(near ? got[j][1] : null);
+    world.push(near ? got[j][3] : null);
     thumbs.push(got.length ? got[j][2] : null);
   }
-  return { frames, thumbs, thumbScale: tk, width: c.width, height: c.height, fps };
+  return { frames, world, thumbs, thumbScale: tk, width: c.width, height: c.height, fps };
 }
 
 // Small JPEG of one moment, cropped around the player, from the frame kept while tracking

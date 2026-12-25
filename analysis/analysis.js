@@ -30,6 +30,17 @@ export function angle(a, b, c) {
   return Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
 }
 
+// Same angle from MediaPipe's 3D estimate (metres). Too noisy to replace the 2D angle,
+// but good at showing when the camera view distorts it.
+export function angle3(a, b, c) {
+  const u = a.map((v, i) => v - b[i]), w = c.map((v, i) => v - b[i]);
+  const cos = u.reduce((s, v, i) => s + v * w[i], 0) / (Math.hypot(...u) * Math.hypot(...w) || 1);
+  return Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
+}
+const UNSURE_GAP = 12;      // degrees between 2D and 3D before a knee verdict can be doubted
+const DIAGONAL_GAP = 11;    // median gap over the video that means the camera is not side-on
+export const failed = c => !c.ok && !c.unsure;
+
 // frames: array of (null | array of 33 [x, y, visibility]). Gaps are filled by linear interpolation.
 export function fillGaps(frames) {
   const n = frames.length, out = frames.map(f => f && f.map(p => p.slice()));
@@ -57,6 +68,7 @@ export function analyze(rawFrames, fps, opts = {}) {
   const seen = rawFrames.filter(Boolean).length;
   if (seen < n * 0.5) return { error: 'player-lost', seen, n };
 
+  const world = opts.world || [];
   const P = (i, j) => F[i][j];
   const hip = i => mid(P(i, J.lh), P(i, J.rh));
   const sh = i => mid(P(i, J.ls), P(i, J.rs));
@@ -118,6 +130,7 @@ export function analyze(rawFrames, fps, opts = {}) {
     const m = i => ({
       frame: i, t: i / fps,
       knee: angle(P(i, BH), P(i, BK), P(i, BA)),
+      knee3: world[i] ? angle3(world[i][BH], world[i][BK], world[i][BA]) : NaN,
       trunk: Math.atan2(fx(sh(i)[0] - hip(i)[0]), hip(i)[1] - sh(i)[1]) * 180 / Math.PI,
       balance: fx(sh(i)[0] - mid(P(i, J.la), P(i, J.ra))[0]) / torso,
       footLift: (ground - P(i, FA)[1]) / torso,
@@ -129,7 +142,14 @@ export function analyze(rawFrames, fps, opts = {}) {
   }
 
   const fh = strokes.filter(s => s.type === 'FH');
-  return { fps, n, torso, hand, fwd, strokes, forehands: fh.length, issues: summarize(fh), criteria: C };
+  const gaps = [];
+  world.forEach((w, i) => {
+    if (!w || !rawFrames[i]) return;
+    for (const [h, k, a] of [[J.lh, J.lk, J.la], [J.rh, J.rk, J.ra]])
+      if (Math.min(P(i, k)[2], P(i, a)[2]) > 0.5) gaps.push(Math.abs(angle(P(i, h), P(i, k), P(i, a)) - angle3(w[h], w[k], w[a])));
+  });
+  const viewGap = median(gaps);
+  return { viewGap, diagonal: viewGap > DIAGONAL_GAP, fps, n, torso, hand, fwd, strokes, forehands: fh.length, issues: summarize(fh), criteria: C };
 }
 
 function range(a, b) { const r = []; for (let i = a; i <= b; i++) r.push(i); return r; }
@@ -138,18 +158,23 @@ function range(a, b) { const r = []; for (let i = a; i <= b; i++) r.push(i); ret
 export function evaluate(ph, C) {
   const tol = C.kneeTolerance;
   const inR = (v, [lo, hi]) => v >= lo - tol && v <= hi + tol;
+  // a knee verdict is unsure when 2D and 3D are far apart and lead to different answers
+  const knee = (id, phase, test) => {
+    const { knee: v, knee3 } = ph[phase], ok = test(v);
+    return { id, phase, ok, v, unsure: Number.isFinite(knee3) && Math.abs(v - knee3) > UNSURE_GAP && test(knee3) !== ok };
+  };
   return [
-    { id: 'readyKnee', phase: 'ready', ok: inR(ph.ready.knee, C.readyKnee), v: ph.ready.knee },
-    { id: 'backKnee', phase: 'back', ok: ph.back.knee <= C.backKnee[1] + tol, v: ph.back.knee },
+    knee('readyKnee', 'ready', v => inR(v, C.readyKnee)),
+    knee('backKnee', 'back', v => v <= C.backKnee[1] + tol),
     { id: 'backTrunk', phase: 'back', ok: ph.back.trunk >= C.trunkBack[0] - 5 && ph.back.trunk <= C.trunkBack[1] + 5, v: ph.back.trunk },
     { id: 'backBalance', phase: 'back', ok: ph.back.balance >= C.balanceMin, v: ph.back.balance },
     { id: 'contactBalance', phase: 'contact', ok: ph.contact.balance >= C.balanceMin, v: ph.contact.balance },
     { id: 'footLift', phase: 'contact', ok: Math.max(ph.back.footLift, ph.contact.footLift) <= C.footLiftMax, v: Math.max(ph.back.footLift, ph.contact.footLift) },
-    { id: 'contactKnee', phase: 'contact', ok: ph.contact.knee <= C.contactKneeMax + tol, v: ph.contact.knee },
-    { id: 'followKnee', phase: 'follow', ok: ph.follow.knee < C.followKneeMax + tol, v: ph.follow.knee },
+    knee('contactKnee', 'contact', v => v <= C.contactKneeMax + tol),
+    knee('followKnee', 'follow', v => v < C.followKneeMax + tol),
     { id: 'followHand', phase: 'follow', ok: ph.follow.handHigh <= C.handHighMax, v: ph.follow.handHigh },
     { id: 'followTrunk', phase: 'follow', ok: ph.follow.trunk >= -5, v: ph.follow.trunk },
-    { id: 'recoverKnee', phase: 'recover', ok: inR(ph.recover.knee, C.readyKnee), v: ph.recover.knee },
+    knee('recoverKnee', 'recover', v => inR(v, C.readyKnee)),
   ];
 }
 
@@ -172,9 +197,11 @@ export function summarize(fh) {
   if (!fh.length) return [];
   const ids = Object.keys(ISSUES);
   return ids.map(id => {
-    const vals = fh.map(s => s.checks.find(c => c.id === id));
-    const bad = vals.filter(c => !c.ok).length;
-    return { id, ...ISSUES[id], share: bad / fh.length, bad, median: median(vals.map(c => c.v)) };
+    const vals = fh.map(s => s.checks.find(c => c.id === id)).filter(c => !c.unsure);
+    const bad = vals.filter(failed).length, of = vals.length;
+    // too few clear views of this criterion: say nothing rather than guess
+    if (of < fh.length * 0.4) return { id, share: 0 };
+    return { id, ...ISSUES[id], share: bad / of, bad, of, median: median(vals.map(c => c.v)) };
   }).filter(x => x.share >= 0.3).sort((a, b) => b.share - a.share || a.rank - b.rank);
 }
 
@@ -185,7 +212,7 @@ export function sessionStats(result) {
     forehands: fh.length,
     backKnee: median(fh.map(s => s.phases.back.knee)),
     balanceOk: fh.length ? fh.filter(s => s.checks.find(c => c.id === 'backBalance').ok).length / fh.length : NaN,
-    score: fh.length ? fh.reduce((a, s) => a + s.checks.filter(c => c.ok).length / s.checks.length, 0) / fh.length : NaN,
+    score: fh.length ? fh.reduce((a, s) => a + s.checks.filter(c => c.ok && !c.unsure).length / s.checks.filter(c => !c.unsure).length, 0) / fh.length : NaN,
   };
 }
 

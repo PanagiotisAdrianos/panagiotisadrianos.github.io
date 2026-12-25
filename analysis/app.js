@@ -1,4 +1,4 @@
-import { analyze, DEFAULTS, sessionStats } from './analysis.js';
+import { analyze, DEFAULTS, sessionStats, failed } from './analysis.js';
 import { loadVideo, detectPeople, track, still } from './pose.js';
 import { drawPhase, drawSkeleton, drawLive } from './draw.js';
 import * as db from './store.js';
@@ -10,12 +10,12 @@ const CHECK_TEXT = {
   readyKnee: ['Γόνατα λυγισμένα', v => `${Math.round(v)}°`],
   backKnee: ['Πίσω γόνατο λυγισμένο', v => `${Math.round(v)}°`],
   backTrunk: ['Κορμός ελαφρά μπροστά', v => `${Math.round(Math.abs(v))}° ${v < 0 ? 'πίσω' : 'μπροστά'}`],
-  backBalance: ['Σώμα πάνω από τα πόδια', v => v < 0 ? 'γέρνει πίσω' : 'σε ισορροπία'],
-  contactBalance: ['Σώμα πάνω από τα πόδια', v => v < 0 ? 'γέρνει πίσω' : 'σε ισορροπία'],
-  footLift: ['Και τα δύο πόδια κάτω', v => v > 0.25 ? 'μπροστινό στον αέρα' : 'πατάνε'],
+  backBalance: ['Σώμα πάνω από τα πόδια', (v, ok) => ok ? 'σε ισορροπία' : 'γέρνει πίσω'],
+  contactBalance: ['Σώμα πάνω από τα πόδια', (v, ok) => ok ? 'σε ισορροπία' : 'γέρνει πίσω'],
+  footLift: ['Και τα δύο πόδια κάτω', (v, ok) => ok ? 'πατάνε' : 'μπροστινό στον αέρα'],
   contactKnee: ['Γόνατα λυγισμένα', v => `${Math.round(v)}°`],
   followKnee: ['Δεν σηκώνεται', v => `γόνατο ${Math.round(v)}°`],
-  followHand: ['Χέρι στο μέτωπο', v => v > 0.5 ? 'πολύ ψηλά' : 'σωστό ύψος'],
+  followHand: ['Χέρι στο μέτωπο', (v, ok) => ok ? 'σωστό ύψος' : 'πολύ ψηλά'],
   followTrunk: ['Κορμός δεν πάει πίσω', v => `${Math.round(v)}°`],
   recoverKnee: ['Ξανά χαμηλά', v => `${Math.round(v)}°`],
 };
@@ -131,41 +131,74 @@ $('file').onchange = async () => {
   $('pickText').textContent = file.name;
   setStep(2);
   $('setupCard').hidden = true; $('pickCard').hidden = false;
-  $('pickNote').textContent = 'Ψάχνω τον παίκτη στο πρώτο καρέ… Την πρώτη φορά κατεβαίνει και το μοντέλο (περίπου 10 MB).';
-  let found;
-  try {
-    for (const t of [0.3, 1, 2, Math.max(0, v.duration / 2)]) { found = await detectPeople(v, Math.min(t, v.duration - 0.05), prefs.model); if (found.people.length) break; }
-  } catch { $('pickNote').textContent = 'Το μοντέλο δεν φόρτωσε. Χρειάζεται σύνδεση στο ίντερνετ την πρώτη φορά.'; return; }
+  // long videos: choose which part to analyse
+  let from = 0, len = v.duration > 40 ? 30 : 0;
+  const to = () => len ? Math.min(v.duration, from + len) : v.duration;
+  const clock = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const label = () => { $('partText').textContent = `Από ${clock(from)} έως ${clock(to())}`; $('partFrom').disabled = !len; };
+  $('partBox').hidden = v.duration <= 20;
+  $('partFrom').max = Math.max(0, Math.floor(v.duration - 5)); $('partFrom').value = 0;
+  $('partFrom').oninput = () => { from = +$('partFrom').value; label(); };
+  $('partFrom').onchange = () => findPlayers();
+  seg('partSeg', String(len), x => { len = +x; if (!len && from) { from = 0; $('partFrom').value = 0; findPlayers(); } label(); });
+  label();
+
   const pc = $('pickCanvas'), cx = pc.getContext('2d');
-  pc.width = found.canvas.width; pc.height = found.canvas.height;
-  cx.drawImage(found.canvas, 0, 0);
-  if (!found.people.length) { $('pickNote').textContent = 'Δεν βρήκα κανέναν στο βίντεο. Δοκίμασε λήψη με όλο το σώμα στο κάδρο.'; return; }
-  found.people.forEach((p, i) => drawSkeleton(cx, p, q => q, ['#ff8a1f', '#38bdf8', '#f472b6'][i], 4));
-  $('pickNote').textContent = found.people.length === 1 ? 'Βρήκα έναν παίκτη. Πάτησε πάνω του για να ξεκινήσει.' : `Βρήκα ${found.people.length} άτομα. Πάτησε πάνω σε αυτόν που θέλεις.`;
-  pc.onclick = e => {
-    const r = pc.getBoundingClientRect();
-    const x = (e.clientX - r.left) * pc.width / r.width, y = (e.clientY - r.top) * pc.height / r.height;
-    const c = p => [(p[23][0] + p[24][0]) / 2, (p[23][1] + p[24][1]) / 2];
-    const best = found.people.reduce((a, p) => Math.hypot(c(p)[0] - x, c(p)[1] - y) < Math.hypot(c(a)[0] - x, c(a)[1] - y) ? p : a);
+  let turn = 0;
+  async function findPlayers() {
+    const mine = ++turn;
     pc.onclick = null;
-    run(file, v, c(best), pid);
-  };
+    $('pickNote').textContent = 'Ψάχνω τον παίκτη… Την πρώτη φορά κατεβαίνει και το μοντέλο (περίπου 10 MB).';
+    let found;
+    try {
+      for (const d of [0.3, 1, 2, (to() - from) / 2]) {
+        found = await detectPeople(v, Math.min(from + d, v.duration - 0.05), prefs.model);
+        if (mine !== turn) return;
+        if (found.people.length) break;
+      }
+    } catch { if (mine === turn) $('pickNote').textContent = 'Το μοντέλο δεν φόρτωσε. Χρειάζεται σύνδεση στο ίντερνετ την πρώτη φορά.'; return; }
+    pc.width = found.canvas.width; pc.height = found.canvas.height;
+    cx.drawImage(found.canvas, 0, 0);
+    if (!found.people.length) { $('pickNote').textContent = 'Δεν βρήκα κανέναν εδώ. Διάλεξε άλλο σημείο ή λήψη με όλο το σώμα στο κάδρο.'; return; }
+    found.people.forEach((p, i) => drawSkeleton(cx, p, q => q, ['#ff8a1f', '#38bdf8', '#f472b6'][i], 4));
+    $('pickNote').textContent = found.people.length === 1 ? 'Βρήκα έναν παίκτη. Πάτησε πάνω του για να ξεκινήσει.' : `Βρήκα ${found.people.length} άτομα. Πάτησε πάνω σε αυτόν που θέλεις.`;
+    pc.onclick = e => {
+      const r = pc.getBoundingClientRect();
+      const x = (e.clientX - r.left) * pc.width / r.width, y = (e.clientY - r.top) * pc.height / r.height;
+      const c = p => [(p[23][0] + p[24][0]) / 2, (p[23][1] + p[24][1]) / 2];
+      const best = found.people.reduce((a, p) => Math.hypot(c(p)[0] - x, c(p)[1] - y) < Math.hypot(c(a)[0] - x, c(a)[1] - y) ? p : a);
+      pc.onclick = null; turn++;
+      run(file, v, c(best), pid, from, to());
+    };
+  }
+  findPlayers();
 };
 
-async function run(file, v, start, pid) {
+// The phone would lock its screen in the middle of a long analysis and stop it
+function keepAwake() {
+  let lock = null, on = true;
+  const get = async () => { try { if (on && !document.hidden) lock = await navigator.wakeLock?.request('screen'); if (!on) lock?.release(); } catch {} };
+  document.addEventListener('visibilitychange', get);
+  get();
+  return () => { on = false; document.removeEventListener('visibilitychange', get); lock?.release().catch(() => {}); };
+}
+
+async function run(file, v, start, pid, from, to) {
   setStep(3);
   $('pickCard').hidden = true; $('runCard').hidden = false; $('runTitle').textContent = 'Ανάλυση…';
   $('runNote').textContent = 'Ξεκινάω…';
   ring($('runRing'), 0, 140, 'var(--ball)', '0%', 10);
   ctrl = new AbortController();
+  const unlock = keepAwake();
   try {
     const fps = +prefs.fps;
     const tr = await track(v, {
-      fps, variant: prefs.model, start, signal: ctrl.signal,
+      fps, variant: prefs.model, start, from, to, signal: ctrl.signal,
       onProgress: (f, eta) => { ring($('runRing'), f, 140, 'var(--ball)', Math.round(f * 100) + '%', 10); $('runNote').textContent = Number.isFinite(eta) ? `Περίπου ${fmtTime(eta)} ακόμα` : 'Ανάλυση καρέ…'; },
     });
     $('runNote').textContent = 'Βρίσκω τα χτυπήματα…';
-    const session = { id: db.uid(), playerId: pid, date: new Date().toISOString(), file: file.name, duration: v.duration, width: tr.width, height: tr.height, fps, hand: selHand, table: prefs.table, frames: tr.frames, stills: {}, feedback: {} };
+    const session = { id: db.uid(), playerId: pid, date: new Date().toISOString(), file: file.name, duration: to - from, width: tr.width, height: tr.height, fps, hand: selHand, table: prefs.table, frames: tr.frames, // the 3D cross-check was only validated with the full model
+      world: prefs.model === 'full' ? tr.world : null, from, stills: {}, feedback: {} };
     const res = runAnalysis(session);
     if (res.error) { $('runTitle').textContent = 'Η ανάλυση δεν ολοκληρώθηκε'; $('runNote').textContent = res.error === 'player-lost' ? 'Ο παίκτης χάθηκε από το κάδρο στο μεγαλύτερο μέρος του βίντεο.' : 'Δεν βρέθηκε παίκτης.'; ctrl = null; return; }
     const fh = res.strokes.filter(s => s.type === 'FH');
@@ -190,7 +223,7 @@ async function run(file, v, start, pid) {
     ctrl = null;
     if (e.message === 'cancelled') { renderHome(); return; }
     $('runTitle').textContent = 'Κάτι πήγε στραβά'; $('runNote').textContent = String(e.message || e);
-  }
+  } finally { unlock(); }
 }
 $('cancel').onclick = () => ctrl ? ctrl.abort() : renderHome();
 const fmtTime = s => s > 90 ? Math.round(s / 60) + ' λεπτά' : Math.max(1, Math.round(s)) + ' δευτ.';
@@ -205,7 +238,7 @@ function cropBox(frames, idx, W, H) {
 }
 
 function runAnalysis(s) {
-  return analyze(s.frames, s.fps, { criteria, hand: s.hand, tableSide: s.table || undefined });
+  return analyze(s.frames, s.fps, { criteria, hand: s.hand, tableSide: s.table || undefined, world: s.world });
 }
 
 // ---------- report
@@ -221,11 +254,12 @@ async function openReport(id, push = true) {
   ring($('repRing'), st.score, 84, scoreColor(st.score), Math.round(st.score * 100) + '%', 8);
   $('repTitle').textContent = new Date(s.date).toLocaleString('el-GR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   $('repSub').textContent = `${fh.length} forehand · ${Math.round(s.duration)} δευτ. βίντεο. Το σκορ δείχνει πόσα κριτήρια περνάει κατά μέσο όρο.`;
+  $('viewWarn').hidden = !r.diagonal;
   const card = i => {
     const fb = s.feedback[i.id];
     return `<div class="issue ${i.share < 0.6 ? 'mid' : ''}"><div class="row"><h3>${esc(i.title)}</h3><span class="pct">${Math.round(i.share * 100)}%</span></div>
       <div class="bar"><i style="width:${Math.round(i.share * 100)}%"></i></div>
-      <p class="mute" style="margin-bottom:8px">${esc(i.tip)} <span style="opacity:.75">(${i.bad} από ${fh.length})</span></p>
+      <p class="mute" style="margin-bottom:8px">${esc(i.tip)} <span style="opacity:.75">(${i.bad} από ${i.of})</span></p>
       <div class="fb" data-id="${i.id}"><button data-v="1" aria-pressed="${fb === true}">Συμφωνώ</button><button data-v="0" aria-pressed="${fb === false}">Διαφωνώ</button></div></div>`;
   };
   const top3 = r.issues.slice(0, 3), rest = r.issues.slice(3);
@@ -234,10 +268,10 @@ async function openReport(id, push = true) {
     : '<p style="margin:0">Κανένα κριτήριο δεν αποτυγχάνει σε πάνω από 3 στα 10 forehand. Καλή τεχνική σε αυτό το βίντεο.</p>';
   const withStills = fh.filter(x => s.stills[x.peak]);
   const top = r.issues[0];
-  sel = (top && withStills.find(x => !x.checks.find(c => c.id === top.id).ok)) || withStills[0];
+  sel = (top && withStills.find(x => failed(x.checks.find(c => c.id === top.id)))) || withStills[0];
   $('strokes').innerHTML = withStills.map(x => {
-    const bad = x.checks.filter(c => !c.ok).length;
-    return `<button data-p="${x.peak}" class="${bad ? 'x' : ''}">${x.t.toFixed(1)}s · ${bad ? bad + ' λάθη' : 'σωστό'}</button>`;
+    const bad = x.checks.filter(failed).length;
+    return `<button data-p="${x.peak}" class="${bad ? 'x' : ''}">${(x.t + (s.from || 0)).toFixed(1)}s · ${bad ? bad + ' λάθη' : 'σωστό'}</button>`;
   }).join('');
   renderPhases();
   const has = liveVideo && liveVideo.sessionId === s.id;
@@ -249,14 +283,14 @@ function renderPhases() {
   const { s, r } = current;
   if (!sel) { $('phases').innerHTML = ''; return; }
   document.querySelectorAll('#strokes button').forEach(b => b.classList.toggle('on', +b.dataset.p === sel.peak));
-  $('strokeNote').textContent = `forehand στο ${sel.t.toFixed(1)}s`;
+  $('strokeNote').textContent = `forehand στο ${(sel.t + (s.from || 0)).toFixed(1)}s`;
   $('legend').textContent = ghost
     ? 'Πράσινο: η σωστή κίνηση με τις αναλογίες του παίκτη. Κόκκινο: αυτό που έκανε.'
-    : 'Πράσινο = σωστό, κόκκινο = θέλει διόρθωση. Κίτρινη γραμμή: η μέση των ποδιών. Κουκκίδα: οι ώμοι.';
+    : 'Πράσινο = σωστό, κόκκινο = θέλει διόρθωση. Κίτρινη γραμμή: η μέση των ποδιών. Κουκκίδα: οι ώμοι. Γκρι = δεν φαίνεται καθαρά, δεν μετράει στο σκορ.';
   const stl = s.stills[sel.peak];
   $('phases').innerHTML = PHASES.map(([ph, name]) => {
     const cs = sel.checks.filter(c => c.phase === ph);
-    return `<figure><canvas data-ph="${ph}"></canvas><figcaption><b>${name}</b>${cs.map(c => `<span class="chk ${c.ok ? '' : 'x'}">${c.ok ? '✓' : '✗'} ${CHECK_TEXT[c.id][0]} · ${CHECK_TEXT[c.id][1](c.v)}</span>`).join('')}</figcaption></figure>`;
+    return `<figure><canvas data-ph="${ph}"></canvas><figcaption><b>${name}</b>${cs.map(c => `<span class="chk ${c.unsure ? 'q' : c.ok ? '' : 'x'}">${c.unsure ? '?' : c.ok ? '✓' : '✗'} ${CHECK_TEXT[c.id][0]} · ${c.unsure ? 'δεν φαίνεται καθαρά' : CHECK_TEXT[c.id][1](c.v, c.ok)}</span>`).join('')}</figcaption></figure>`;
   }).join('');
   $('dots').innerHTML = PHASES.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('');
   for (const cv of $('phases').querySelectorAll('canvas')) {
@@ -280,7 +314,7 @@ $('phases').addEventListener('scroll', () => { const i = phaseIndex(); $('dots')
 $('strokes').onclick = e => {
   const b = e.target.closest('button'); if (!b) return;
   sel = current.r.strokes.find(x => x.peak === +b.dataset.p); renderPhases(); $('phases').scrollLeft = 0;
-  if (liveVideo && liveVideo.sessionId === current.s.id) $('vid').currentTime = Math.max(0, sel.t - 1);
+  if (liveVideo && liveVideo.sessionId === current.s.id) $('vid').currentTime = Math.max(0, sel.t + (current.s.from || 0) - 1);
 };
 seg('viewSeg', '0', v => { ghost = v === '1'; const sl = $('phases').scrollLeft; renderPhases(); $('phases').scrollLeft = sl; });
 $('issues').onclick = async e => {
@@ -298,7 +332,7 @@ $('delSession').onclick = async () => {
 
 function startLive() {
   const v = $('vid'), cv = $('live');
-  const frame = () => current.s.frames[Math.round(v.currentTime * current.s.fps)];
+  const frame = () => current.s.frames[Math.round((v.currentTime - (current.s.from || 0)) * current.s.fps)];
   const draw = () => {
     if (!current || $('report').hidden || v.src !== liveVideo?.url) return;
     drawLive(cv, v, frame(), current.s.width);

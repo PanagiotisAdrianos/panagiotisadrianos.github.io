@@ -1,5 +1,5 @@
 // App shell + the pose model and library, kept after the first load so the app opens offline.
-const V = 'texniki-v7';
+const V = 'texniki-v8';
 const SHELL = ['./', 'index.html', 'style.css', 'fonts/sofia-sans-greek.woff2', 'fonts/sofia-sans-latin.woff2', 'fonts/sofia-sans-extra-condensed-greek.woff2', 'fonts/sofia-sans-extra-condensed-latin.woff2', 'app.js', 'analysis.js', 'pose.js', 'draw.js', 'human.js', 'player.glb', 'store.js', 'manifest.webmanifest', 'icon.svg', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())));

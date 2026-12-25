@@ -199,7 +199,7 @@ export async function createStage(canvas, url) {
         ball.position.lerpVectors(p, dt < 0 ? a : far, s); ball.position.y += Math.sin(Math.min(1, s) * Math.PI) * (dt < 0 ? 0.03 : 0.14); ball.visible = true;
       }
       player.pose(mix(i, u, targets, kind));
-      const a = (view + 90) * rad, asp = w / h, tall = Math.min(1, asp / 1.12), front = Math.min(1, Math.max(0, (-view - 45) / 45)), R = dist / tall * (1 - 0.24 * front), c = V(0.02 * front, 0.90 + 0.2 * front, 0.28);
+      const a = (view + 90) * rad, asp = w / h, tall = Math.min(1, asp / 1.12), front = Math.min(1, Math.max(0, (-view - 45) / 45)), R = dist / tall * (1 - 0.24 * front), c = V(-0.13 * front, 0.90 + 0.2 * front, 0.28);
       persp.aspect = asp; persp.position.set(c.x - Math.sin(a) * R * Math.cos(tilt * rad), c.y + R * Math.sin(tilt * rad), c.z + Math.cos(a) * R * Math.cos(tilt * rad)); persp.lookAt(c); persp.updateProjectionMatrix();
       renderer.render(scene, persp);
       const kn = player.b.shinR.getWorldPosition(new Vector3()).project(persp);

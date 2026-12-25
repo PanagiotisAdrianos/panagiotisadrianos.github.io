@@ -116,9 +116,11 @@
 
 <section id="tech" hidden>
 <div class="table" style="padding-bottom:0"><div class="col">
+<div class="seg onblue" id="strokeSeg"><button data-v="power">Δύναμη</button><button data-v="control">Έλεγχος</button></div>
+<p class="mute small" id="strokeInfo" style="margin:8px 0 0"></p>
 <canvas id="techCv"></canvas>
 <p class="mute small" id="techHint" style="text-align:center;margin:0 0 10px" hidden>Σύρε για να τον δεις από γύρω γύρω.</p>
-<div class="row" style="justify-content:center;padding-bottom:14px"><button id="techPlay" style="background:#fff;min-width:130px">Παύση</button></div>
+<div class="row" style="padding-bottom:14px;flex-wrap:nowrap"><button id="techPlay" style="background:#fff;min-width:104px">Παύση</button><div class="seg onblue grow" id="viewAngle" hidden><button data-v="-90">Μπροστά</button><button data-v="-45">Λοξά</button><button data-v="0">Πλάι</button></div></div>
 </div>
 <div class="scrub" id="techSeg"></div>
 </div>

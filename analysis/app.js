@@ -1,6 +1,6 @@
 import { analyze, DEFAULTS, ISSUES, sessionStats, missShares, failed } from './analysis.js';
 import { loadVideo, detectPeople, track, still } from './pose.js';
-import { drawPhase, drawSkeleton, drawLive, drawReference, loadHuman, phaseAt, phaseTime, strokeLength } from './draw.js';
+import { drawPhase, drawSkeleton, drawLive, drawReference, loadHuman, refElbow, phaseAt, phaseTime, strokeLength } from './draw.js';
 import * as db from './store.js';
 
 const $ = id => document.getElementById(id);
@@ -36,7 +36,7 @@ const DRILLS = {
 };
 const still0 = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let criteria = { ...DEFAULTS }, prefs = { fps: 30, model: 'full', table: '' };
+let criteria = { ...DEFAULTS }, prefs = { fps: 30, model: 'full', table: '', stroke: 'power' };
 let liveVideo = null;          // { sessionId, url } — only while the app is open
 let stack = [];
 let currentPlayer = null;
@@ -93,11 +93,11 @@ function ask(text, value) {
 
 // ---------- the correct forehand
 const GUIDE = [
-  ['Αναμονή', 'Πόδια ανοιχτά, βάρος στις μύτες, ρακέτα μπροστά από το σώμα.', c => [['Γόνατα', `${c.readyKnee[0]}–${c.readyKnee[1]}°`]]],
-  ['Προετοιμασία', 'Κάθεται στο πίσω πόδι και το χέρι πάει πίσω σχεδόν τεντωμένο. Το σώμα μένει μπροστά, πάνω από τα πόδια.', c => [['Πίσω γόνατο', `${c.backKnee[0]}–${c.backKnee[1]}°`], ['Κορμός μπροστά', `${c.trunkBack[0]}–${c.trunkBack[1]}°`]]],
-  ['Επαφή', 'Σπρώχνει από το έδαφος και χτυπά μπροστά από το σώμα. Πατάνε και τα δύο πόδια.', c => [['Γόνατα, το πολύ', `${c.contactKneeMax}°`], ['Πόδια', 'και τα δύο κάτω']]],
-  ['Τελείωμα', 'Ο αγκώνας κλείνει μετά την επαφή και το χέρι φτάνει στο μέτωπο. Δεν σηκώνεται όρθιος.', c => [['Γόνατα, το πολύ', `${c.followKneeMax}°`], ['Χέρι', 'στο μέτωπο']]],
-  ['Επαναφορά', 'Γυρνά αμέσως χαμηλά, με τη ρακέτα μπροστά, έτοιμος για την επόμενη μπάλα.', c => [['Γόνατα', `${c.readyKnee[0]}–${c.readyKnee[1]}°`]]],
+  ['Αναμονή', 'Κορμός μπροστά και χαμηλά, πόδια ανοιχτά. Η ρακέτα είναι χαμηλά στο πλάι και το ελεύθερο χέρι μπροστά από το σώμα.', c => [['Γόνατα', `${c.readyKnee[0]}–${c.readyKnee[1]}°`]]],
+  ['Προετοιμασία', 'Ο κορμός στρίβει προς το χέρι της ρακέτας και αυτός ο ώμος χαμηλώνει. Το χέρι κατεβαίνει πίσω, κάτω από το ύψος του τραπεζιού. Το σώμα μένει μπροστά, δεν γέρνει πίσω.', c => [['Πίσω γόνατο', `${c.backKnee[0]}–${c.backKnee[1]}°`], ['Κορμός μπροστά', `${c.trunkBack[0]}–${c.trunkBack[1]}°`]]],
+  ['Επαφή', 'Ο κορμός γυρίζει προς το τραπέζι και τραβά το χέρι. Η ρακέτα ανεβαίνει από κάτω και βρίσκει τη μπάλα στο πλάι και μπροστά από το σώμα.', c => [['Γόνατα, το πολύ', `${c.contactKneeMax}°`], ['Πόδια', 'και τα δύο κάτω']]],
+  ['Τελείωμα', 'Ο αγκώνας διπλώνει και το χέρι φτάνει μπροστά στο μέτωπο, με τη ρακέτα όρθια. Το ελεύθερο χέρι ανοίγει για ισορροπία.', c => [['Γόνατα, το πολύ', `${c.followKneeMax}°`], ['Χέρι', 'στο μέτωπο']]],
+  ['Επαναφορά', 'Το χέρι κατεβαίνει μπροστά από το σώμα, με τον αγκώνα ακόμα διπλωμένο, και το σώμα μένει χαμηλά για την επόμενη μπάλα.', c => [['Γόνατα', `${c.readyKnee[0]}–${c.readyKnee[1]}°`]]],
 ];
 let techView = 0, techT = 0, techOn = false, techShown = -1, techRaf = 0;
 $('techSeg').innerHTML = ['Αναμονή', 'Πίσω', 'Επαφή', 'Τελείωμα', 'Ξανά'].map((n, i) => `<button data-i="${i}">${n}</button>`).join('');
@@ -106,7 +106,8 @@ function techPhase(i) {
   techShown = i;
   const [name, text, nums] = GUIDE[i];
   $('techName').textContent = name; $('techText').textContent = text;
-  $('techNums').innerHTML = nums(criteria).map(([a, b]) => `<li><span>${a}</span><b>${b}</b></li>`).join('');
+  const elbow = refElbow(PHASES[i][0], criteria, prefs.stroke);
+  $('techNums').innerHTML = [...nums(criteria), ...(elbow ? [['Αγκώνας', Math.round(elbow) + '°']] : [])].map(([a, b]) => `<li><span>${a}</span><b>${b}</b></li>`).join('');
   $('techSeg').querySelectorAll('button').forEach((b, k) => b.setAttribute('aria-pressed', String(k === i)));
 }
 function techPlay(on) {
@@ -117,20 +118,24 @@ function techPlay(on) {
     if ($('tech').hidden) { techOn = false; return; }
     if (techOn) techT += (now - last) / 1000 * 0.45;      // slow enough to follow
     last = now;
-    drawReference($('techCv'), techT, criteria, true, techView);
+    drawReference($('techCv'), techT, criteria, true, techView, prefs.stroke);
     const { i, u } = phaseAt(techT); techPhase(u > 0.6 ? (i + 1) % 5 : i);
     if (techOn) techRaf = requestAnimationFrame(f);
   };
   techRaf = requestAnimationFrame(f);
 }
+const STROKE_INFO = { power: 'Το χέρι μένει πιο ανοιχτό ως την επαφή, για μεγαλύτερη ταχύτητα.', control: 'Ο αγκώνας είναι πιο διπλωμένος και η κίνηση πιο μικρή, για σιγουριά.' };
 function openTech() {
-  stack = []; techShown = -1; techT = 0; techView = 0; show('tech', 'Το σωστό forehand'); techPlay(!still0);
-  loadHuman().then(ok => { $('techHint').hidden = !ok; if (!techOn && !$('tech').hidden) techPlay(false); });
+  stack = []; techShown = -1; techT = 0; techView = -90; show('tech', 'Το σωστό forehand'); techPlay(!still0);
+  seg('viewAngle', '-90', v => { techView = +v; if (!techOn) techPlay(false); });
+  seg('strokeSeg', prefs.stroke, v => { prefs.stroke = v; db.put('kv', prefs, 'prefs'); techShown = -1; $('strokeInfo').textContent = STROKE_INFO[v]; if (!techOn) techPlay(false); });
+  $('strokeInfo').textContent = STROKE_INFO[prefs.stroke];
+  loadHuman().then(ok => { $('techHint').hidden = $('viewAngle').hidden = !ok; techShown = -1; if (!techOn && !$('tech').hidden) techPlay(false); });
 }
 // drag sideways to walk around the player
 let grab = null;
 $('techCv').onpointerdown = e => { grab = [e.clientX, techView]; $('techCv').setPointerCapture(e.pointerId); };
-$('techCv').onpointermove = e => { if (!grab) return; techView = ((grab[1] + (e.clientX - grab[0]) * 0.6 + 540) % 360) - 180; if (!techOn) techPlay(false); };
+$('techCv').onpointermove = e => { if (!grab) return; techView = ((grab[1] + (e.clientX - grab[0]) * 0.6 + 540) % 360) - 180; if (Math.abs(e.clientX - grab[0]) > 8) $('viewAngle').querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', 'false')); if (!techOn) techPlay(false); };
 $('techCv').onpointerup = $('techCv').onpointercancel = () => { grab = null; };
 $('techPlay').onclick = () => techPlay(!techOn);
 $('techSeg').onclick = e => { const b = e.target.closest('button'); if (!b) return; techT = phaseTime(+b.dataset.i); techPlay(false); };
@@ -143,7 +148,7 @@ function playHero() {
   const f = now => {
     if ($('home').hidden) return;
     const t = still0 ? 0 : Math.max(0, now - t0 - 400) / 1000 * 0.7;
-    drawReference(cv, t < strokeLength ? t : 0, criteria, false);
+    drawReference(cv, t < strokeLength ? t : 0, criteria, false, 0, prefs.stroke);
     if (!still0 && t < strokeLength) heroRaf = requestAnimationFrame(f);
   };
   heroRaf = requestAnimationFrame(f);
@@ -384,7 +389,7 @@ function renderPhases() {
   const human = ghost ? loadHuman() : null, around = Object.values(sel.phases).map(p => s.frames[p.frame]).filter(Boolean), stroke = sel;
   for (const cv of $('phases').querySelectorAll('canvas')) {
     const ph = cv.dataset.ph, img = new Image();
-    img.onload = async () => { await human; if (sel === stroke && cv.isConnected) drawPhase(cv, img, stl, s.frames[sel.phases[ph].frame], sel, ph, { ghost, C: r.criteria, torso: r.torso, fwd: r.fwd, hand: r.hand, around }); };
+    img.onload = async () => { await human; if (sel === stroke && cv.isConnected) drawPhase(cv, img, stl, s.frames[sel.phases[ph].frame], sel, ph, { ghost, C: r.criteria, torso: r.torso, fwd: r.fwd, hand: r.hand, around, kind: prefs.stroke }); };
     img.src = stl.imgs[ph];
   }
 }

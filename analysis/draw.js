@@ -76,8 +76,8 @@ export function drawFigure(cx, g, map, k, torso, color, w) {
 
 // ---------- the reference forehand on the "Το σωστό" and home screens
 const ORDER = ['ready', 'back', 'contact', 'follow', 'recover'];
-const STEP = [0.55, 0.28, 0.34, 0.5, 0.45];           // seconds from each phase to the next
-const HOLD = 0.12;
+const STEP = [0.69, 0.48, 0.47, 0.63, 0.32];           // seconds from each phase to the next
+const HOLD = 0;
 const MODEL = (() => {                                // average proportions, torso = 100
   const f = Array.from({ length: 33 }, () => [0, 0, 1]);
   f[J.lk] = [0, -80, 1]; f[J.lh] = [0, -160, 1]; f[J.la] = [0, 0, 1]; f[J.ra] = [85, 0, 1];
@@ -99,19 +99,24 @@ export function loadHuman() {
     .then(s => (stage = s)).catch(e => { console.warn('3D player', e); stage = false; return false; });
 }
 
-export function drawReference(canvas, t, C, showKnee, view = 0) {
+export function drawReference(canvas, t, C, showKnee, view = 0, kind = 'power') {
   if (stage === false) return drawLines(canvas, t, C, showKnee);
   const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(2, devicePixelRatio);
   if (!w || !stage) return;
   t %= strokeLength;
   let i = 0, s = t;
   while (i < 4 && s >= HOLD + STEP[i]) s -= HOLD + STEP[i++];
-  const r = stage.draw({ i, u: s / (HOLD + STEP[i]), targets: phaseTargets(C), w, h, dpr, view, dt: t - phaseTime(2) });
+  const r = stage.draw({ i, u: s / (HOLD + STEP[i]), targets: phaseTargets(C), kind, w, h, dpr, view, dt: t - phaseTime(2) });
   if (canvas.width !== r.canvas.width) canvas.width = r.canvas.width;
   if (canvas.height !== r.canvas.height) canvas.height = r.canvas.height;
   const cx = canvas.getContext('2d');
   cx.setTransform(1, 0, 0, 1, 0, 0); cx.clearRect(0, 0, canvas.width, canvas.height); cx.drawImage(r.canvas, 0, 0);
-  if (showKnee && Math.abs(view) < 35) {
+  if (showKnee) {
+    cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx.font = '800 26px "Sofia Sans XC", sans-serif'; cx.fillStyle = '#fff'; cx.textAlign = 'right';
+    cx.fillText(Math.round(r.elbowDeg) + '°', r.elbow[0] - 16, r.elbow[1] - 10);
+  }
+  if (showKnee && Math.abs(view) < 60) {
     const { i: a, u } = phaseAt(t), T = phaseTargets(C), k = T[ORDER[a]].knee + (T[ORDER[(a + 1) % 5]].knee - T[ORDER[a]].knee) * u;
     cx.setTransform(dpr, 0, 0, dpr, 0, 0);
     cx.font = '800 30px "Sofia Sans XC", sans-serif'; cx.fillStyle = '#ffb469'; cx.textAlign = 'right';
@@ -119,10 +124,13 @@ export function drawReference(canvas, t, C, showKnee, view = 0) {
   }
 }
 
+// Elbow angle of the reference stroke in one phase, or null before the player has loaded
+export const refElbow = (phase, C, kind) => stage ? stage.measure(phase, phaseTargets(C), kind).elbow : null;
+
 // The 3D player over a photo, standing on the player's back foot, at the player's size
 function drawHumanOver(cx, stroke, phase, info, map, k, frame) {
   const L = stroke.backSide === 'l', BA = L ? J.la : J.ra;
-  const cut = stage.cutout({ phase, targets: phaseTargets(info.C), px: 1000, left: info.hand === 'left', facing: info.fwd });
+  const cut = stage.cutout({ phase, targets: phaseTargets(info.C), kind: info.kind, px: 1000, left: info.hand === 'left', facing: info.fwd });
   const d = (f, a, b) => Math.hypot(f[a][0] - f[b][0], f[a][1] - f[b][1]);
   // the longest view of each leg over the stroke, so a turned leg does not shrink the figure
   const legs = Math.max(...info.around.map(f => Math.max(d(f, J.lh, J.lk) + d(f, J.lk, J.la), d(f, J.rh, J.rk) + d(f, J.rk, J.ra))));

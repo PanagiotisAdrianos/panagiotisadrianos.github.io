@@ -67,6 +67,10 @@ main{padding-bottom:calc(120px + env(safe-area-inset-bottom))}
 .seg button{min-height:46px;border-radius:0;background:none;padding:0 6px;color:var(--table)}
 .seg button+button{border-left:2px solid var(--table)}
 .seg button[aria-pressed=true]{background:var(--table);color:#fff}
+.onblue{background:none;border-color:#fff}
+.onblue button{color:#fff}
+.onblue button+button{border-left-color:#fff}
+.onblue button[aria-pressed=true]{background:#fff;color:var(--table)}
 .seg button:focus-visible{outline-offset:-5px}
 label.pick{position:relative;display:flex;align-items:center;justify-content:center;gap:12px;min-height:120px;border-radius:8px;margin:0;color:#1c0e00;background:var(--ball);font-size:20px;cursor:pointer;padding:0 16px;text-align:center}
 label.pick input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}

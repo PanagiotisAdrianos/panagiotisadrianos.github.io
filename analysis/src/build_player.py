@@ -29,9 +29,9 @@ tgt('macrodetails/proportions/male-young-averagemuscle-averageweight-idealpropor
 # --- weights -> small skeleton
 sk=json.load(open(MH+'rigs/default.mhskel'));jt=lambda n:V[sk['joints'][n]].mean(0)
 par={k:b['parent'] for k,b in sk['bones'].items()}
-BONES=['hips','spine','chest','neck','head']+[b+s for s in('L','R') for b in('clav','uarm','farm','ftw','hand','thigh','shin','foot','toe')]
+BONES=['hips','spine','chest','neck','head']+[b+s for s in('L','R') for b in('clav','uarm','utw','farm','ftw','hand','thigh','shin','foot','toe')]
 PAR={'hips':None,'spine':'hips','chest':'spine','neck':'chest','head':'neck'}
-for s in'LR':PAR.update({'clav'+s:'chest','uarm'+s:'clav'+s,'farm'+s:'uarm'+s,'ftw'+s:'farm'+s,'hand'+s:'farm'+s,'thigh'+s:'hips','shin'+s:'thigh'+s,'foot'+s:'shin'+s,'toe'+s:'foot'+s})
+for s in'LR':PAR.update({'clav'+s:'chest','uarm'+s:'clav'+s,'utw'+s:'uarm'+s,'farm'+s:'uarm'+s,'ftw'+s:'farm'+s,'hand'+s:'farm'+s,'thigh'+s:'hips','shin'+s:'thigh'+s,'foot'+s:'shin'+s,'toe'+s:'foot'+s})
 def mp(b):
     s=b[-1] if b[-2:] in('.L','.R') else '';n=b[:-2] if s else b
     if n in('root','pelvis','spine05'):return 'hips'
@@ -39,7 +39,8 @@ def mp(b):
     if n in('spine02','spine01','breast'):return 'chest'
     if n.startswith('neck'):return 'neck'
     if n in('clavicle','shoulder01'):return 'clav'+s
-    if n.startswith('upperarm'):return 'uarm'+s
+    if n=='upperarm01':return 'uarm'+s
+    if n=='upperarm02':return 'utw'+s
     if n=='lowerarm01':return 'farm'+s
     if n=='lowerarm02':return 'ftw'+s
     if n.startswith(('wrist','metacarpal','finger')):return 'hand'+s
@@ -54,7 +55,7 @@ for b,l in raw.items():
     if l:a=np.array(l);np.add.at(W,(a[:,0].astype(int),BONES.index(mp(b))),a[:,1])
 W[W.sum(1)==0,0]=1;W/=W.sum(1,keepdims=True)
 HEAD={'hips':'spine05____head','spine':'spine04____head','chest':'spine02____head','neck':'neck01____head','head':'head____head'}
-for s in'LR':HEAD.update({'clav'+s:f'clavicle.{s}____head','uarm'+s:f'upperarm01.{s}____head','farm'+s:f'lowerarm01.{s}____head','ftw'+s:f'lowerarm02.{s}____head','hand'+s:f'wrist.{s}____head','thigh'+s:f'upperleg01.{s}____head','shin'+s:f'lowerleg01.{s}____head','foot'+s:f'foot.{s}____head','toe'+s:f'toe1-1.{s}____head'})
+for s in'LR':HEAD.update({'clav'+s:f'clavicle.{s}____head','uarm'+s:f'upperarm01.{s}____head','utw'+s:f'upperarm02.{s}____head','farm'+s:f'lowerarm01.{s}____head','ftw'+s:f'lowerarm02.{s}____head','hand'+s:f'wrist.{s}____head','thigh'+s:f'upperleg01.{s}____head','shin'+s:f'lowerleg01.{s}____head','foot'+s:f'foot.{s}____head','toe'+s:f'toe1-1.{s}____head'})
 J={b:jt(HEAD[b]) for b in BONES}
 # --- close the fingers: racket grip on the right, relaxed on the left
 def rot(ax,a):
@@ -142,7 +143,7 @@ BNo=normals(P,T)
 # shirt: a little loose at the waist, and never under the shorts
 tw=np.clip((J['chest'][1]-P[top][:,1])/(J['chest'][1]-hip),0,1)[:,None];P[top]+=BNo[top]*(.07+.16*tw)
 # short sleeves: t runs along the upper arm
-armw=lambda Wt:Wt[:,[BONES.index(b+s) for b in('uarm','farm','ftw','hand') for s in'LR']].sum(1)
+armw=lambda Wt:Wt[:,[BONES.index(b+s) for b in('uarm','utw','farm','ftw','hand') for s in'LR']].sum(1)
 def along(P):
     t=np.zeros(len(P))
     for s,sg in(('L',1),('R',-1)):

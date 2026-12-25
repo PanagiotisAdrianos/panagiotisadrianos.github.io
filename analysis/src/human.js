@@ -7,26 +7,24 @@ import {
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
 const V = (x, y, z) => new Vector3(x, y, z), UP = V(0, 1, 0), rad = Math.PI / 180;
+import { KEYS, PHASE_T } from './motion.js';
 const ORDER = ['ready', 'back', 'contact', 'follow', 'recover'];
 
-// Coach's reference forehand, right-handed. Yaw: + turns to the player's right (backswing).
-// hand / free: wrist from the middle of the shoulders, along [right, up, forward]
-// palm: where the palm faces, tip: where the blade points, both [right, up, forward]
-const POSES = {
-  ready: { w: 0.55, hipYaw: 12, shYaw: 14, hand: [0.22, -0.34, 0.36], elbow: [0.6, -0.8, -0.3], palm: [-0.9, -0.1, 0.35], tip: [-0.1, 0.45, 0.9], free: [-0.24, -0.33, 0.36], freeEl: [-0.7, -0.7, -0.2], heel: 0 },
-  back: { w: 0.40, hipYaw: 48, shYaw: 82, hand: [0.40, -0.42, -0.30], elbow: [0.5, -0.1, -0.8], palm: [0.62, -0.45, 0.62], tip: [0.45, -0.45, -0.75], free: [-0.04, -0.22, 0.46], freeEl: [-0.8, -0.6, 0.1], heel: 0 },
-  contact: { w: 0.60, hipYaw: 14, shYaw: 18, hand: [0.46, -0.20, 0.34], elbow: [0.5, -0.8, -0.2], palm: [-0.12, -0.36, 0.92], tip: [0.9, 0.12, 0.3], free: [-0.30, -0.28, 0.24], freeEl: [-0.7, -0.6, -0.4], heel: 12 },
-  follow: { w: 0.72, hipYaw: -16, shYaw: -34, hand: [-0.04, 0.17, 0.33], elbow: [0.75, -0.35, 0.55], palm: [-0.55, -0.72, -0.2], tip: [-0.45, 0.80, 0.25], free: [-0.33, -0.34, 0.05], freeEl: [-0.6, -0.4, -0.7], heel: 28 },
-};
-POSES.recover = POSES.ready;
-const STANCE = { back: [0.27, -0.27, 38], front: [-0.24, 0.27, -6] };   // [right, forward, toe-out]
+export const STANCE = { back: [0.33, -0.20, 34], front: [-0.31, 0.20, 2] };   // [right, forward, toe-out]
 
-const cr = (a, b, c, d, u) => 0.5 * (2 * b + (c - a) * u + (2 * a - 5 * b + 4 * c - d) * u * u + (3 * b - a - 3 * c + d) * u * u * u);
-function mix(i, u, T) {
-  const k = [0, 1, 2, 3].map(j => ORDER[(i + j + 4) % 5]), P = k.map(n => ({ ...POSES[n], knee: T[n].knee, tr: T[n].tr })), out = {};
-  // two equal poses in a row (recover, ready) must not make the curve overshoot
-  const f = (a, b, c, d) => b === c ? b : Math.min(Math.max(cr(a, b, c, d, u), Math.min(b, c) - Math.abs(b - c) * 0.25), Math.max(b, c) + Math.abs(b - c) * 0.25);
-  for (const key of Object.keys(P[0])) out[key] = Array.isArray(P[1][key]) ? P[1][key].map((_, j) => f(...P.map(p => p[key][j]))) : f(...P.map(p => p[key]));
+// Stroke parameters at phase i, u of the way to the next one. The body follows the reference video,
+// the knees follow the coach's criteria.
+function mix(i, u, T, kind = 'power') {
+  const K = KEYS[kind], n = K.length, span = PHASE_T[kind], end = span[5], a = span[i], b = span[i + 1];
+  const t = a + (b - a) * u, out = {};
+  let j = K.findIndex(k => k.t > t); if (j < 0) j = n;
+  const at = q => { const m = ((q % n) + n) % n, c = Math.floor(q / n); return { k: K[m], t: K[m].t + c * (end - span[0]) }; };
+  const P = [at(j - 2), at(j - 1), at(j), at(j + 1)], h = P[2].t - P[1].t, v = (t - P[1].t) / h;
+  // cubic through the measured poses, with real time between them
+  const f = (x0, x1, x2, x3) => { const m1 = (x2 - x0) / (P[2].t - P[0].t) * h, m2 = (x3 - x1) / (P[3].t - P[1].t) * h, v2 = v * v, v3 = v2 * v; return (2 * v3 - 3 * v2 + 1) * x1 + (v3 - 2 * v2 + v) * m1 + (3 * v2 - 2 * v3) * x2 + (v3 - v2) * m2; };
+  for (const key of Object.keys(K[0])) { const X = P.map(p => p.k[key]); out[key] = Array.isArray(X[0]) ? X[0].map((_, c) => f(...X.map(x => x[c]))) : f(...X); }
+  const s = u * u * (3 - 2 * u), A = T[ORDER[i]], B = T[ORDER[(i + 1) % 5]];
+  out.knee = A.knee + (B.knee - A.knee) * s;
   return out;
 }
 
@@ -34,7 +32,7 @@ const rgt = ([r, u, f]) => V(-r, u, f);
 const basis = (y, x) => { const Y = y.clone().normalize(), X = x.clone().addScaledVector(Y, -x.dot(Y)).normalize(); return new Matrix4().makeBasis(X, Y, new Vector3().crossVectors(X, Y)); };
 const turn = (y0, x0, y1, x1) => new Quaternion().setFromRotationMatrix(basis(y1, x1).multiply(basis(y0, x0).transpose()));
 
-class Player {
+export class Player {
   constructor(gltf) {
     this.root = gltf.scene;
     this.b = {}; this.rest = {};
@@ -74,21 +72,21 @@ class Player {
     return { mid, tip, side, d1: mid.clone().sub(a), d2: tip.clone().sub(mid), r1, r2 };
   }
   pose(p) {
-    // `tr` is the hip-to-shoulder angle the app measures; the spine bends a bit more to get there
-    let bend = p.tr;
-    for (let k = 0; k < 4; k++) { this.body(p, bend); bend += p.tr - this.trunk(); }
-    this.arms(p, this.body(p, bend));
+    this.arms(p, this.body(p));
   }
   trunk() { const s = this.pos('uarmR').add(this.pos('uarmL')).multiplyScalar(0.5), h = this.pos('thighR').add(this.pos('thighL')).multiplyScalar(0.5).sub(s).negate(); return Math.atan2(h.z, h.y) / rad; }
   // what the app's own checks would measure on this figure
   measure() {
     const s = this.pos('uarmR').add(this.pos('uarmL')).multiplyScalar(0.5), f = this.pos('footR').add(this.pos('footL')).multiplyScalar(0.5), h = this.pos('thighR').add(this.pos('thighL')).multiplyScalar(0.5);
     const a = this.pos('thighR').sub(this.pos('shinR')), b = this.pos('footR').sub(this.pos('shinR'));
-    return { trunk: this.trunk(), balance: (s.z - f.z) / s.distanceTo(h), knee: a.angleTo(b) / rad };
+    return { trunk: this.trunk(), balance: (s.z - f.z) / s.distanceTo(h), knee: a.angleTo(b) / rad, elbow: this.elbow() };
   }
-  body(p, bend) {
+  elbow() { const e = this.pos('farmR'); return this.pos('uarmR').sub(e).angleTo(this.pos('handR').sub(e)) / rad;
+  }
+  body(p) {
     const yaw = (a) => new Quaternion().setFromAxisAngle(UP, -a * rad), slerp = (a, b, t) => a.clone().slerp(b, t), id = new Quaternion();
-    const lean = new Quaternion().setFromAxisAngle(V(1, 0, 0), bend * rad);
+    // lean: trunk direction in degrees towards the table and towards the player's right
+    const lean = new Quaternion().setFromUnitVectors(UP, rgt([Math.tan(p.side * rad), 1, Math.tan(p.lean * rad)]).normalize());
     // feet stay planted; only the back heel lifts after contact
     const ank = this.rest.footR.y, foot = (s, [r, f, out]) => ({ p: V(-r, ank, f), q: new Quaternion().setFromAxisAngle(UP, -out * rad), s });
     const B = foot('R', STANCE.back), F = foot('L', STANCE.front);
@@ -98,19 +96,19 @@ class Player {
       B.p = piv.sub(toe.applyQuaternion(h)); B.toe = B.q.clone(); B.q = h.multiply(B.q);
     }
     // pelvis: between the feet, as low as the back knee angle asks for
-    const hipQ = yaw(p.hipYaw).premultiply(slerp(id, lean, 0.35)), T = this.len('thighR', 'shinR'), S = this.len('shinR', 'footR');
+    const hipQ = slerp(id, lean, 0.45).multiply(yaw(p.hipYaw)), T = this.len('thighR', 'shinR'), S = this.len('shinR', 'footR');
     const reach = Math.sqrt(T * T + S * S - 2 * T * S * Math.cos(p.knee * rad));
     const hx = STANCE.back[0] + (STANCE.front[0] - STANCE.back[0]) * p.w, hz = STANCE.back[1] + (STANCE.front[1] - STANCE.back[1]) * p.w - 0.05;
     const off = this.b.thighR.position.clone().applyQuaternion(hipQ), dx = -hx + off.x - B.p.x, dz = hz + off.z - B.p.z;
     let hy = B.p.y + Math.sqrt(Math.max(0.05, reach * reach - dx * dx - dz * dz)) - off.y;
     // the front leg must also reach the floor
-    const offL = this.b.thighL.position.clone().applyQuaternion(hipQ), lx = -hx + offL.x - F.p.x, lz = hz + offL.z - F.p.z, mx = (T + S) * 0.985;
+    const offL = this.b.thighL.position.clone().applyQuaternion(hipQ), lx = -hx + offL.x - F.p.x, lz = hz + offL.z - F.p.z, mx = (T + S) * 0.995;
     hy = Math.min(hy, F.p.y + Math.sqrt(mx * mx - lx * lx - lz * lz) - offL.y);
     this.b.hips.position.set(-hx, hy, hz); this.set('hips', hipQ);
-    const shQ = yaw(p.shYaw).premultiply(slerp(id, lean, 1.12));
+    const shQ = slerp(id, lean, 1.12).multiply(yaw(p.shYaw));
     this.set('spine', slerp(hipQ, shQ, 0.4)); this.set('chest', shQ);
     // head keeps looking at the ball
-    const look = yaw(p.shYaw * 0.18 + 4).premultiply(slerp(id, lean, 0.45));
+    const look = slerp(id, lean, 0.45).multiply(yaw(p.look));
     this.set('neck', slerp(shQ, look, 0.55)); this.set('head', look);
     for (const [s, f] of [['R', B], ['L', F]]) {
       const kneeOut = V(0, 0, 1).applyQuaternion(f.toe || f.q).add(V(s === 'R' ? -0.12 : 0.1, 0, 0.35));
@@ -135,11 +133,13 @@ class Player {
       const l = this.limb('uarm' + s, 'farm' + s, 'hand' + s, target, el);
       const hinge0 = new Vector3().crossVectors(l.r1, l.r2).normalize(), hinge = new Vector3().crossVectors(l.d1, l.d2);
       if (hinge.length() < 1e-4) hinge.crossVectors(l.d1, l.side).negate(); hinge.normalize();
-      this.set('uarm' + s, turn(l.r1, hinge0, l.d1, hinge));
+      // the upper arm's turn builds up from the shoulder to the elbow, so the sleeve does not wring
+      const full = turn(l.r1, hinge0, l.d1, hinge), swing = new Quaternion().setFromUnitVectors(l.r1.clone().applyQuaternion(shQ).normalize(), l.d1.clone().normalize()).multiply(shQ);
+      this.set('uarm' + s, slerp(swing, full, 0.3)); this.set('utw' + s, slerp(swing, full, 0.75));
       const fq = turn(l.r2, hinge0, l.d2, hinge); this.set('farm' + s, fq);
       let hq;
       if (right) hq = turn(this.tip0, this.palm0, rgt(p.tip), rgt(p.palm));
-      else { const h = this.hands.L; hq = turn(V(...h.dir), V(...h.palm), l.d2, V(-0.8, -0.5, 0)); }
+      else { const h = this.hands.L; hq = turn(V(...h.dir), V(...h.palm), l.d2, rgt([0.25, -1, -0.15])); }
       // half of the hand's turn happens in the forearm
       const rel = fq.clone().invert().multiply(hq), ax = l.r2.clone().normalize(), pr = rel.x * ax.x + rel.y * ax.y + rel.z * ax.z;
       const tw = new Quaternion(ax.x * pr, ax.y * pr, ax.z * pr, rel.w).normalize();
@@ -187,30 +187,31 @@ export async function createStage(canvas, url) {
   const persp = new PerspectiveCamera(24, 1, 0.1, 30), ortho = new OrthographicCamera(-1, 1, 1, -1, 0.1, 30);
   let W = 0, H = 0, D = 0;
   const size = (w, h, d) => { if (w !== W || h !== H || d !== D) { W = w; H = h; D = d; renderer.setPixelRatio(d); renderer.setSize(w, h, false); } };
-  const hitPoint = T => { player.pose(mix(2, 0, T)); player.root.updateMatrixWorld(true); return player.racket.localToWorld(V(0.03, 0.135, 0)); };
+  const hitPoint = (T, kind) => { player.pose(mix(2, 0, T, kind)); player.root.updateMatrixWorld(true); return player.racket.localToWorld(V(0.03, 0.135, 0)); };
 
   return {
     // i, u: phase and progress to the next; view: degrees around the player (0 = side view)
-    draw({ i, u, targets, w, h, dpr, view = 0, dt = null, tilt = 7, dist = 4.95 }) {
+    draw({ i, u, targets, kind, w, h, dpr, view = 0, dt = null, tilt = 7, dist = 4.95 }) {
       size(w, h, dpr);
       body.scale.x = 1; set.visible = floor.visible = true; ball.visible = false;
       if (dt !== null && dt > -0.34 && dt < 0.5) {
-        const p = hitPoint(targets), s = dt < 0 ? -dt / 0.34 : dt / 0.36, a = V(-0.15, 0.79, Z + 0.35), far = V(-0.35, 1.0, Z + 1.9);
+        const p = hitPoint(targets, kind), s = dt < 0 ? -dt / 0.34 : dt / 0.36, a = V(-0.15, 0.79, Z + 0.35), far = V(-0.35, 1.0, Z + 1.9);
         ball.position.lerpVectors(p, dt < 0 ? a : far, s); ball.position.y += Math.sin(Math.min(1, s) * Math.PI) * (dt < 0 ? 0.03 : 0.14); ball.visible = true;
       }
-      player.pose(mix(i, u, targets));
-      const a = (view + 90) * rad, asp = w / h, tall = Math.min(1, asp / 1.12), R = dist / tall, c = V(0, 0.90, 0.28);
+      player.pose(mix(i, u, targets, kind));
+      const a = (view + 90) * rad, asp = w / h, tall = Math.min(1, asp / 1.12), front = Math.min(1, Math.max(0, (-view - 45) / 45)), R = dist / tall * (1 - 0.24 * front), c = V(0.02 * front, 0.90 + 0.2 * front, 0.28);
       persp.aspect = asp; persp.position.set(c.x - Math.sin(a) * R * Math.cos(tilt * rad), c.y + R * Math.sin(tilt * rad), c.z + Math.cos(a) * R * Math.cos(tilt * rad)); persp.lookAt(c); persp.updateProjectionMatrix();
       renderer.render(scene, persp);
       const kn = player.b.shinR.getWorldPosition(new Vector3()).project(persp);
-      return { canvas, knee: [(kn.x + 1) / 2 * w, (1 - kn.y) / 2 * h] };
+      const el = player.b.farmR.getWorldPosition(new Vector3()).project(persp);
+      return { canvas, elbow: [(el.x + 1) / 2 * w, (1 - el.y) / 2 * h], elbowDeg: player.elbow(), knee: [(kn.x + 1) / 2 * w, (1 - kn.y) / 2 * h] };
     },
     // The body alone, flat side view, for laying over a player's photo.
     // Returns the picture with the back foot's position and the body's size in it.
-    cutout({ phase, targets, px, left, facing }) {
+    cutout({ phase, targets, kind, px, left, facing }) {
       size(px, px, 1);
       body.scale.x = left ? -1 : 1; set.visible = floor.visible = ball.visible = false;
-      player.pose(mix(ORDER.indexOf(phase), 0, targets)); body.updateMatrixWorld(true);
+      player.pose(mix(ORDER.indexOf(phase), 0, targets, kind)); body.updateMatrixWorld(true);
       const half = 1.15, side = facing > 0 ? 1 : -1;
       Object.assign(ortho, { left: -half, right: half, top: half, bottom: -half }); ortho.position.set(-side * 6, 1.0, 0); ortho.lookAt(0, 1.0, 0); ortho.updateProjectionMatrix(); ortho.updateMatrixWorld(true);
       renderer.render(scene, ortho);
@@ -221,7 +222,13 @@ export async function createStage(canvas, url) {
       body.scale.x = 1;
       return { canvas, foot, front, reach, floorY: (1 - (0 - 1.0) / half) / 2 * px, metre: px / (2 * half), limbs: { thigh: player.len('thighR', 'shinR'), shin: player.len('shinR', 'footR'), torso: player.rest.uarmR.y - player.rest.thighR.y } };
     },
-    measure: (phase, targets) => { player.pose(mix(ORDER.indexOf(phase), 0, targets)); return player.measure(); },
+    check({ t, kind, targets, w, h, off }) {
+      const S = PHASE_T[kind]; let i = 0; while (i < 4 && t >= S[i + 1]) i++;
+      size(w, h, 1); set.visible = false; ball.visible = false; body.scale.x = 1;
+      player.pose(mix(i, (t - S[i]) / (S[i + 1] - S[i]), targets, kind));
+      const c = new PerspectiveCamera(2 * Math.atan(190 / (324 * 3.4)) / rad, w / h, .1, 30); c.position.set(0, 1.12, 4.35); c.lookAt(0, 1.12, 0); c.setViewOffset(w, h, (250 - 205) * w / 500, (190 - 219) * h / 380, w, h); c.updateProjectionMatrix(); renderer.render(scene, c); return canvas;
+    },
+    measure: (phase, targets, kind) => { player.pose(mix(ORDER.indexOf(phase), 0, targets, kind)); return player.measure(); },
     info: () => ({ tri: renderer.info.render.triangles }),
   };
 }
